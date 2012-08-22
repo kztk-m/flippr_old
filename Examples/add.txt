@@ -1,0 +1,6 @@
+ppr x = ppr' x // text "(" <> whites <> ppr x <> whites <> text ")";
+ppr' One  = text "1" ;
+ppr' Zero = text "0" ;
+ppr' (Add   x y) = group ( ppr x <> line0 <> text "+" <> line0 <> ppr y);
+
+line0 = line // text "" ; 
