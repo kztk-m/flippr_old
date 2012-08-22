@@ -1,0 +1,407 @@
+{-# OPTIONS -XFlexibleContexts -XRankNTypes -XGADTs -XKindSignatures #-}
+
+module TDParser where 
+-- A Parser Combinator by R.A.Frost's Top-down parsing 
+--
+-- Some of codes are just borrowed from 
+-- http://cs.uwindsor.ca/~richard/PUBLICATIONS/Demonstration.hs
+
+-- The performance is competetive with Happy with GLR mode, 
+-- but 10-times thrower than usual Happy with LR mode.
+
+import Data.IntMap (IntMap)
+import qualified Data.IntMap as I 
+import Data.IntSet (IntSet)
+import qualified Data.IntSet as S 
+
+import Data.Dynamic 
+import Data.Typeable 
+
+import Data.Monoid 
+
+import Data.IORef 
+import Control.Monad 
+import Control.Applicative 
+
+import Data.Maybe (fromJust) 
+
+import System.IO.Unsafe 
+import Control.DeepSeq 
+
+import Debug.Trace 
+----------------------------------------------------
+
+
+type Key = Int 
+type KeyMap = IntMap 
+type Pos = Int 
+type PosMap = IntMap 
+
+type Enumerate a = [a] -- FIXME: should be abstracted later 
+
+-- Tag for Efficient Ordering and Comparison
+data Tag m k a = Tag {-# UNPACK #-} !Pos (InputBuffer m k) a 
+
+newtype E m k a = E [ Tag m k (m a) ]
+
+singletonE ib r = 
+    E [ Tag (position ib) ib (return r) ]
+
+instance Functor m => Functor (E m k) where
+    fmap f (E ls) = E [ Tag p ib (fmap f rs) | Tag p ib rs <- ls ]
+
+emptyE = E []
+mergeE (E a) (E b) = E $ sortedMerge a b 
+
+-- sortedMerge :: Monoid a => [Tag m k a] -> [Tag m k a] -> [Tag m k a]
+sortedMerge [] bs = bs
+sortedMerge as [] = as
+sortedMerge as@(ia@(Tag i ii a):at) bs@(jb@(Tag j jj b):bt)
+ = case i `compare` j of
+      LT -> ia : sortedMerge at bs
+      EQ -> Tag i ii (mplus a b) : sortedMerge at bt
+      GT -> jb : sortedMerge as bt
+
+type CurtailingNTs = IntSet
+type UpResult m k a   = (CurtailingNTs, E m k a) 
+
+type KeyContext = [ (Key, Int) ] -- Key & Counter pairs 
+
+data Stored m k 
+    = Stored { storedCuts    :: CurtailingNTs
+             , storedResults :: E m k Dynamic 
+             , storedContext :: KeyContext 
+             }
+
+type Memo m k = KeyMap (Stored m k)
+
+data InputBuffer m k = InputBuffer
+    { restString :: String
+    , memoRefs   :: [IORef (Memo m k)]
+    , position   :: !Pos
+    , restLength :: Int }
+
+
+type Memoized a = IO a 
+
+type ParseFunc m k a 
+    = (MonadPlus m, Functor m) => 
+      KeyContext -> InputBuffer m k -> Memoized (UpResult m k a)
+
+
+data Parser (m :: * -> *) k a where 
+    ParseEmpty  :: Parser m k a 
+    ParsePure   :: a -> Parser m k a 
+    ParseCharOf :: (Char -> Bool) -> Parser m k Char 
+    ParseText   :: String -> Parser m k String 
+    ParseAlt    :: Parser m k a -> Parser m k a -> Parser m k a 
+    ParseSeq    :: Parser m k (a->b) -> Parser m k a -> Parser m k b 
+    ParseMemo   :: Typeable a => Key -> Parser m k a -> Parser m k a 
+
+
+instance Functor (Parser m k) where 
+    fmap f x = ParseSeq (ParsePure f) x 
+
+instance Applicative (Parser m k) where 
+    pure    = ParsePure 
+    f <*> x = ParseSeq f x 
+
+instance Alternative (Parser m k) where 
+    empty  = ParseEmpty 
+    (<|>)  = ParseAlt 
+
+text = ParseText 
+memoize :: (Typeable a, Enum k) => k -> Parser m k a -> Parser m k a 
+memoize k p = ParseMemo (fromEnum k) p
+
+charOf = ParseCharOf 
+
+emptyCuts = S.empty 
+
+data Flag = End | Middle  
+
+noSolution = ( emptyCuts, E [] ) 
+
+parse :: Flag -> Parser m k a -> ParseFunc m k a 
+
+parse _ ParseEmpty context ib = return $ noSolution 
+
+parse _ (ParsePure x) context ib = return $ (emptyCuts, singletonE ib x) 
+
+parse f (ParseCharOf p) context (InputBuffer rest memos pos rlen) =
+    case f of 
+      End -> 
+          case rest of 
+            [x] | p x -> 
+                    let nextIB = InputBuffer [] [] (pos + rlen) 0 
+                    in return $ ( emptyCuts, singletonE nextIB x)
+            _ -> 
+                return noSolution
+      Middle -> 
+          case rest of 
+            x:xs | p x -> 
+                     let nextIB = InputBuffer xs (tail memos) (pos+1) (rlen-1)
+                     in return $ ( emptyCuts, singletonE nextIB x) 
+            _ -> 
+                return noSolution 
+
+
+parse f (ParseText s) context (InputBuffer rest memos pos rlen) =
+    case f of 
+      End -> 
+          if s == rest then 
+              let nextIB = InputBuffer [] [] (pos + rlen) 0 
+              in return $ ( emptyCuts, singletonE nextIB s )
+          else 
+              return $ noSolution 
+      Middle ->
+          let len = length s 
+              t   = take len rest 
+          in if s == t then 
+                 let nextIB = InputBuffer (drop len rest) 
+                                          (drop len memos) 
+                                          (pos + len)
+                                          (rlen - len)
+                 in return $ ( emptyCuts
+                             , singletonE nextIB s )
+             else
+                 return $ noSolution 
+      
+parse f (ParseAlt p q) context ib = 
+    do { (cut1, r1) <- parse f p context ib 
+       ; (cut2, r2) <- parse f q context ib 
+       ; return ( S.union cut1 cut2 
+                , mergeE r1 r2 ) }
+                          
+parse f (ParseSeq p q) context ib =
+    do { (cut, E pResults) <- parse Middle p context ib 
+       ; let joinForFirst (Tag nextPos nextIB ps) =
+                 do { let nullP = position ib == nextPos 
+                    ; let newContext | nullP     = context 
+                                     | otherwise = []
+                    ; (newCuts, E qResults) <- parse f q newContext nextIB 
+                    ; let outCuts | nullP     = newCuts `S.union` cut
+                                  | otherwise = cut 
+                    ; return ( outCuts, E [ Tag j jb (appE ps qs) | Tag j jb qs <- qResults ] ) }
+             joinForRest prevResults (Tag nestPos nextIB ps) =
+                 do { (_,E qResults) <- parse f q [] nextIB 
+                    ; return $ E [ Tag j jb (appE ps qs) | Tag j jb qs <- qResults ]
+                                 `mergeE` prevResults }
+       ; case pResults of 
+               []     -> return ( cut, emptyE ) 
+               r:rs   -> do { (outCuts, firstRes) <- joinForFirst r 
+                            ; outResults <- foldM joinForRest firstRes rs 
+                            ; return (outCuts, outResults) }}
+    where
+      appE ps qs = 
+          do { p <- ps 
+             ; q <- qs 
+             ; return $ p q }
+
+parse f (ParseMemo etag p) context ib = 
+    do { let memoRef = head $ memoRefs ib 
+       ; mTable <- readIORef memoRef 
+       ; case lookupT key context mTable of 
+           Just res ->
+               return res 
+           Nothing 
+               | funcCount context > restLength ib ->
+                   return (S.singleton key, E []) 
+               | otherwise ->
+                   do { let newDownContext = incContext key context 
+                      ; (upCuts, results) <- parse f p newDownContext ib
+                      ; let toStore = Stored upCuts 
+                                             (fmap toDyn results)
+                                             (pruneContext upCuts context)
+                      ; modifyIORef memoRef (update toStore)
+                      ; return (upCuts, results) }}
+    where
+      key = let b = fromEnum etag in 
+            case f of 
+              Middle -> 2 * b 
+              End    -> 2 * b + 1
+      update res kMap 
+          = I.insert key res kMap 
+      funcCount cs = case lookup key cs of 
+                       Nothing  -> 0 
+                       Just cnt -> cnt 
+
+
+
+
+-- eos :: Parser m k () 
+-- eos = 
+--     Parser $ \_ ib -> 
+--         if restLength ib == 0 then 
+--             return ( emptyCuts, singletonE ib () ) 
+--         else
+--             return ( emptyCuts, emptyE ) 
+
+-- empty :: Parser m k () 
+-- empty =
+--     Parser $ \context ib -> return $ (emptyCuts, singletonE ib ())
+
+-- text :: String -> Parser m k String 
+-- text s = Parser go 
+--     where 
+--       go context (InputBuffer rest memos pos rlen) = 
+--           if s == t then 
+--               let nextIB = InputBuffer (drop len rest) 
+--                                        (drop len memos) 
+--                                        (pos + len)
+--                                        (rlen - len)
+--               in return $ ( emptyCuts
+--                           , singletonE nextIB s )
+--           else
+--               return $ ( emptyCuts 
+--                        , E [] )
+--           where
+--             len = length s 
+--             t = take len rest 
+         
+          
+-- (<+>) :: Parser m k a -> Parser m k a -> Parser m k a 
+-- (Parser p) <+> (Parser q)
+--     = Parser $ \context ib ->
+      -- do { (cut1, r1) <- p context ib 
+      --    ; (cut2, r2) <- q context ib 
+      --    ; return ( S.union cut1 cut2 
+      --             , mergeE r1 r2 ) }
+
+
+-- mixE :: Monad m => m a -> m b -> m (a,b) 
+-- mixE x y = do { a <- x 
+--               ; b <- y 
+--               ; return (a,b)}
+
+-- (**>) :: MonadPlus m  => Parser m k a -> Parser m k b -> Parser m k (a,b) 
+-- (**>) (Parser p) (Parser q) = Parser go 
+--     where 
+--       go context ib =
+--           do (cut, E pResults) <- p context ib 
+--              let joinForFirst (Tag nextPos nextIB ps) =
+--                      do let nullP = position ib == nextPos 
+--                         let newContext | nullP     = context 
+--                                        | otherwise = []
+--                         (newCuts, E qResults) <- q newContext nextIB 
+--                         let outCuts | nullP     = newCuts `S.union` cut
+--                                     | otherwise = cut 
+--                         return ( outCuts, E [ Tag j jb (mixE ps qs) | Tag j jb qs <- qResults ] )
+--                  joinForRest prevResults (Tag nestPos nextIB ps) =
+--                      do (_,E qResults) <- q [] nextIB 
+--                         return $ E [ Tag j jb (mixE ps qs) | Tag j jb qs <- qResults ]
+--                                  `mergeE` prevResults 
+--              case pResults of 
+--                []     -> return ( cut, emptyE ) 
+--                r:rs   -> do (outCuts, firstRes) <- joinForFirst r 
+--                             outResults <- foldM joinForRest firstRes rs 
+--                             return (outCuts, outResults) 
+                            
+-- instance Functor m => Functor (Parser m k) where 
+--     fmap f (Parser p) = Parser $ \context ib -> 
+--                         do { (cut,r) <- p context ib 
+--                            ; return $ (cut, fmap f r) }             
+
+-- instance (MonadPlus m, Functor m) => Applicative (Parser m k) where 
+--     pure x  = fmap (\_ -> x) empty 
+--     f <*> x = fmap (uncurry ($)) (f **> x)
+
+-- memoize :: (Enum k, Typeable a, MonadPlus m, Functor m )
+--            => k -> Parser m k a -> Parser m k a 
+-- memoize etag (Parser p) = Parser go
+--     where
+--       key = fromEnum etag
+--       go context ib =
+--           do { let memoRef = head $ memoRefs ib 
+--              ; mTable <- readIORef memoRef 
+--              ; case lookupT key context mTable of 
+--                  Just res ->
+--                      return res 
+--                  Nothing 
+--                      | funcCount context > restLength ib ->
+--                          return (S.singleton key, E []) 
+--                      | otherwise ->
+--                          do { let newDownContext = incContext key context 
+--                             ; (upCuts, results) <- p newDownContext ib
+--                             ; let toStore = Stored upCuts 
+--                                                    (fmap toDyn results)
+--                                                    (pruneContext upCuts context)
+--                             ; modifyIORef memoRef (update toStore)
+--                             ; return (upCuts, results) }}
+--           where
+--             update res kMap 
+--                 = I.insert key res kMap 
+--             funcCount cs = case lookup key cs of 
+--                              Nothing  -> 0 
+--                              Just cnt -> cnt 
+
+                           
+pruneContext rs _
+ | S.null rs = []
+pruneContext rs ctxt
+ = [ nc | nc@(n,c) <- ctxt, n `S.member` rs ]
+   
+incContext name []                         = [(name,1)]
+incContext name (nc@(n,c):ncs) | n == name = (n,c + 1) : ncs 
+                               | otherwise = nc : incContext name ncs
+                        
+
+lookupT :: (Functor m, Typeable a) => Key -> KeyContext -> KeyMap (Stored m k) 
+           -> Maybe (UpResult m k a)
+lookupT key current mTable
+    = do { memo  <- I.lookup key mTable
+         ; let cuts    = storedCuts memo
+         ; let results = fmap fromDyn' $ storedResults memo 
+         ; if S.null cuts then 
+               return $ (cuts, results)
+           else if canReuse current (storedContext memo) then 
+                    Just (cuts, results) 
+                else 
+                    Nothing }
+   where
+     fromDyn' = fromJust . fromDynamic 
+
+     canReuse :: KeyContext -> KeyContext -> Bool
+     canReuse current stored 
+         = and [ or [ cc >= sc 
+                          | (cn,cc) <- current, sn == cn ]
+                 | (sn,sc) <- stored ]
+
+runParser p string = 
+    unsafePerformIO $ 
+       do { rs <- mapM (\_ -> newIORef I.empty) (undefined:string)
+          ; let len = length string 
+          ; let ib = InputBuffer string rs 0 len 
+          ; (_,E results) <- len `seq`  parse End p [] ib 
+          ; return $ msum [ rs | Tag i _ rs <- results, i == len ] }
+    
+
+-- runParser :: MonadPlus m => Parser m k a -> String -> m a 
+-- runParser (Parser p) string = 
+--     unsafePerformIO $ 
+--        do { rs <- mapM (\_ -> newIORef I.empty) string 
+--           ; let len = length string 
+--           ; let ib = InputBuffer string rs 0 len 
+--           ; (_,E results) <- len `seq`  p [] ib 
+--           ; return $ msum [ rs | Tag i _ rs <- results, i == len ] }
+                    
+
+
+
+-- parenLang :: (Functor m, MonadPlus m) => Parser m Int Integer 
+-- parenLang = s 
+--     where
+--       s = memoize 0 $ 
+--             ((\_ a _ b -> a + b + 1) <$> 
+--                   text "(" <*> s <*> text ")" <*> s)
+--             <+>
+--             ((\a -> 0) <$> text "s")
+
+-- testData n = p n 
+--     where
+--       p 0 = "s"
+--       p n = "(" ++ p (n-1) ++ ")" ++ p (n-1) 
+          
+
+-- main = runParser parenLang (testData 18)
+    

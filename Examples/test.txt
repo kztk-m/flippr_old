@@ -1,0 +1,3 @@
+ppr x = ppr' x // text "(" <> whites <> ppr x <> whites <> text ")";
+ppr' L       = text "Leaf";
+ppr' (N x y) = text "(" <> whites <> ppr x <> line <> ppr y <> text ")" 
