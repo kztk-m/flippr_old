@@ -3,8 +3,8 @@
 -- FIXME: We have to provide some syntax sugars to make the following program simple. 
 -- 
 -- parens d = text "(" <> whites <> d <> whites <> text ")" 
--- ppr x = ppr' x // parens (ppr x) 
--- parenses d = d // parens (pareses d) 
+-- ppr x = ppr' x <+ parens (ppr x) 
+-- parenses d = d <+ parens (pareses d) 
 -- ppr x = parenses (ppr' x) 
 -- 
 -- ppr n x = if n < 0 then ... else ... 
@@ -20,24 +20,24 @@
 -- ppr' {i} (Div   x y) = ifParens (i >= 2) ( group (ppr {1} x <> line0 <> text "/" <> line0 <> ppr {2} y ) ) 
 
 
-ppr x = ppr' x // text "(" <> whites <> ppr x <> whites <> text ")";
+ppr x = ppr' x <+ text "(" <> whites <> ppr x <> whites <> text ")";
 ppr' One  = text "1" ;
 ppr' Zero = text "0" ;
 ppr' (Minus x y) = group ( ppr x <> line0 <> text "-" <> line0 <> ppr1 y );
 ppr' (Div   x y) = group ( ppr1 x <> line0 <> text "/" <> line0 <> ppr2 y);
 
-ppr1 x = ppr1' x // text "(" <> whites <> ppr1 x <> whites <> text ")";
+ppr1 x = ppr1' x <+ text "(" <> whites <> ppr1 x <> whites <> text ")";
 ppr1' One  = text "1" ;
 ppr1' Zero = text "0" ;
 ppr1' (Minus x y) = text "(" <> whites <> group ( ppr x <> line0 <> text "-" <> line0 <> ppr1 y ) <> whites <> text ")" ;
 ppr1' (Div   x y) = group ( ppr1 x <> line0 <> text "/" <> line0 <> ppr2 y) ;
 
-ppr2 x = ppr2' x // text "(" <> whites <> ppr2 x <> whites <> text ")";
+ppr2 x = ppr2' x <+ text "(" <> whites <> ppr2 x <> whites <> text ")";
 ppr2' One  = text "1" ;
 ppr2' Zero = text "0" ;
 ppr2' (Minus x y) = text "(" <> whites <> group ( ppr x <> line0 <> text "-" <> line0 <> ppr1 y ) <> whites <> text ")" ;
 ppr2' (Div   x y) = text "(" <> whites <> group ( ppr1 x <> line0 <> text "/" <> line0 <> ppr2 y) <> whites <> text ")" ;
 
 
-line0 = line // text "" ;
+line0 = line <+ text "" ;
 

@@ -9,12 +9,13 @@ import System.Exit
 import Control.Monad 
 
 import Parser
-import CodeGen 
+import CodeGen.Haskell
+import Inverter
 
 predefinedFunctions = 
-    "whites  = text \"\" // whites1;\n" ++
+    "whites  = text \"\" <+ whites1;\n" ++
     "whites1 = white <> whites;\n"++
-    "white = text \" \" // text \"\\n\" // text \"\\r\" // text \"\\t\";\n" 
+    "white = text \" \" <+ text \"\\n\" <+ text \"\\r\" <+ text \"\\t\";\n" 
 
 
 usage = 
@@ -29,6 +30,5 @@ main = do { args <- getArgs
           ; let code = r ++ ";\n" ++ predefinedFunctions 
           ; let program = parseProg code
           ; putStrLn $ "import Examples.Defs\n"
-                       ++ (codeGen $ invert program) ++ "\n\n"
-                       ++ code
+                       ++ (codeGen program (invert program))
           }

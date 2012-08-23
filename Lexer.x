@@ -12,7 +12,7 @@ $alpha = [a-zA-Z]
 -- $graphic    = $printable # $white
 -- @string     = \" ($graphic # \")* \"
 
-@string = \" ( ($printable # [\"\\]) | "\n" | "\t" | "\r" | "\" [\"] )* \" 
+@string = \" ( ($printable # [\"\\]) | "\n" | "\t" | "\r" | "\" [\"] )* \" --"
 @test = " "
 
 tokens :- 
@@ -21,7 +21,11 @@ tokens :-
        ";"                   { \s -> Semi } 
        "("                   { Sym } 
        ")"                   { Sym }
-       [\=\+\-\*\/\<\>]+     { \s -> Sym s }
+       ","                   { Sym }
+       ":"                   { Sym }
+       "["                   { Sym }
+       "]"                   { Sym }
+       [\=\+\-\*\/\<\>\$]+   { \s -> Sym s }
        @string               { \s -> String (read s) } 
        $digit+               { \s -> Number (read s) } 
        @ident                { \s -> Ident s } 

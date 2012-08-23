@@ -1,4 +1,4 @@
-SRC = TDParser.hs WadlerPpr.hs Syntax.hs CodeGen.hs Main.hs 
+SRC = $(shell find . -name \*.hs)
 TARGET = invppr 
 
 
@@ -11,7 +11,7 @@ Parser.hs : Parser.y
 	happy -gca Parser.y
 
 Lexer.hs : Lexer.x 
-	alex Lexer.x 
+	alex -g Lexer.x 
 
 clean:
 	rm -f *.hi
