@@ -64,10 +64,15 @@ codeGen (mainFunc,prog) =
                    "",
                    "assign :: Typeable a => String -> a -> [(String,Dynamic)]",
                    "assign  x  s  = [(x,toDyn s)]",
+                   "",
                    "assignS :: [String] -> [Dynamic] -> [(String,Dynamic)]",
                    "assignS xs ts = zip xs ts",
+                   "",
                    "ignore _ = []",
+                   "",
                    "resolve env x = fromJust $ fromDynamic $ fromJust $ lookup x env",
+                   "", 
+                   "infixr 5 //",
                    "x // y = x"]
 
       mainCode = 
