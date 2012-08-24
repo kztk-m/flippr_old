@@ -1,7 +1,5 @@
+{-# LANGUAGE NoMonomorphismRestriction #-}
 module Desugar where 
-
-import Typing 
-import Syntax 
 
 import Data.Graph 
 import Data.Unique 
@@ -12,15 +10,27 @@ import Data.Maybe (fromJust)
 import qualified Data.Traversable as T
 import Prelude 
 
-desugar = inline 
+import Debug.Trace 
 
-data IDed a = IDed Int (Maybe a)
+import Data.List (nub, intersect, sortBy, sort) 
+import Data.Function 
+
+import WadlerPpr 
+
+import Typing 
+import Syntax 
+
+
+
+desugar = partialEval 
+
+type IDed a = Maybe (Int,a)
 
 assignUnique :: Prog a -> Prog (IDed a) 
 assignUnique prog = flip evalState 0 $ mapM goD prog 
     where
       newID = do { i <- get ; put (i+1) ; return i }
-      goD = T.mapM (\a -> do { i <- newID; return $ IDed i (Just a) } )  
+      goD = T.mapM (\a -> do { i <- newID; return $ Just (i,a) } )  
       
 
 inline :: (Prog a, [(Name,[Type],Type)]) -> (Prog a, [(Name,[Type],Type)])
@@ -80,9 +90,9 @@ inline (prog, sign) =
       inlineE bv env (EPrim a f es) =
           EPrim a f (map (inlineE bv env) es)
       inlineE bv env (ESeq a e1 e2) = ESeq a (inlineE bv env e1) (inlineE bv env e2)
-      inlineE bv env (ELine a) = ELine a 
-      inlineE bv env (EGroup a e) = EGroup a (inlineE bv env e)
-      inlineE bv env (ENest a e1 e2) = ENest a (inlineE bv env e1) (inlineE bv env e2)
+      -- inlineE bv env (ELine a) = ELine a 
+      -- inlineE bv env (EGroup a e) = EGroup a (inlineE bv env e)
+      -- inlineE bv env (ENest a e1 e2) = ENest a (inlineE bv env e1) (inlineE bv env e2)
       inlineE bv env (EText a e) = EText a (inlineE bv env e) 
       inlineE bv env (EAltL a e1 e2) = EAltL a (inlineE bv env e1) (inlineE bv env e2)
       inlineE bv env (EReify a e1 e2) = EReify a (inlineE bv env e1) (inlineE bv env e2)
@@ -96,38 +106,287 @@ inline (prog, sign) =
             _           -> False 
       
 
-fusion :: (Prog a, [(Name,[Type],Type)]) -> (Prog (IDed a), [(Name,[Type],Type)])
-fusion (prog_,sign) = undefined 
+-- -- deprecated 
+-- fusion :: (Prog a, [(Name,[Type],Type)]) -> Prog (IDed a)
+-- fusion (prog_,sign) = 
+--     let (prog',(_,_,prog'')) = 
+--             runState (mapM procD prettyprintings) (0,[],[]) 
+--         fusedProg = prog' ++ prog'' 
+--         unprocedProg =
+--           [ d | d@(Decl _ f _ _) <- prog, not (elem f lhs), elem f rhs ]
+--           where
+--             lhs = [ f | Decl _ f _ _ <- fusedProg ]
+--             rhs = concat [ freeVarsRHS d | d <- fusedProg ] 
+--     in fusedProg ++ unprocedProg
+--     where
+--       prog = assignUnique prog_ 
+--       tMap = [ (f,(ts,t)) | (f,ts,t) <- sign ]
+
+--       idOf e = let Just (i,_) = info e in i 
+
+--       addRule :: c -> State (a,b,[c]) ()
+--       addRule r = do {(i,p,rs) <- get; put (i,p,r:rs) }
+--       newName (Name f) = do {(i,p,rs) <- get; put (i+1,p,rs); return (Name $ f ++ "'" ++ show i)}
+
+
+--       checkGenerated f es =
+--           do {(i,p,rs) <- get; return $ lookup (f,map idOf es) p }
+
+--       registerGenerated f es g =
+--           do {(i,p,rs) <- get; put (i, ((f,map idOf es),g):p,rs) }
+
+--       prettyprintings = 
+--           filter (\(Decl _ f ps e) -> isPpr f) prog
+
+--       layoutings = 
+--           filter (\(Decl _ f ps e) -> not $ isPpr f) prog
+
+--       procD (Decl a f ps e) = 
+--           do { e' <- procE e 
+--              ; return $ Decl a f ps e' }
+
+--       procE (EVar a f es)
+--           | not (isPpr f) && takeDocuments f =
+--               do { let fvs = nub $ concatMap freeVars es -- nub is not necessary because of linearity 
+--                  ; v <- checkGenerated f es 
+--                  ; case v of 
+--                      Just g ->
+--                          return $ EVar Nothing g [EVar Nothing n [] | n <- fvs]
+--                      Nothing -> -- FIXME: Consider contextual information
+--                          do { g <- newName f
+--                             ; registerGenerated f es g 
+--                             ; let (body,ps) = head $ 
+--                                                [ (e,ps) | Decl _ g ps e <- prog, g==f]
+--                             ; let ys = [ n | PVar _ n <- ps ]
+--                             ; e' <- genE (zip ys es) body 
+--                             ; addRule (Decl Nothing g [PVar Nothing n | n <- fvs] e') 
+--                             ; return $ EVar Nothing g [EVar Nothing n [] | n <- fvs ] }
+--                  }
+--           | isPpr f =
+--               fmap (EVar a f) $ mapM procE es 
+--       procE (ECon a f es)    = fmap (ECon a f) $ mapM procE es 
+--       procE (EIf a e1 e2 e3) = liftM3 (EIf a) (procE e1) (procE e2) (procE e3)
+--       procE (EPrim a f es)   = fmap (ECon a f) $ mapM procE es 
+--       procE (ESeq a e1 e2)   = liftM2 (ESeq a) (procE e1) (procE e2)
+--       procE (ELine a)        = return $ ELine a 
+--       procE (EGroup a e)     = fmap (EGroup a) (procE e) 
+--       procE (ENest a e1 e2)  = liftM2 (ENest a) (procE e1) (procE e2)
+--       procE (EText a e)      = fmap (EText a) (procE e)
+--       procE (EAltL a e1 e2)  = liftM2 (EAltL a) (procE e1) (procE e2)
+--       procE (EReify a e1 e2) = liftM2 (EReify a) (procE e1) (procE e2)
+--       procE (EInt a i)       = return $ EInt a i 
+--       procE (EString a s)    = return $ EString a s 
+          
+--       genE env (EVar a f es) =
+--           case lookup f env of 
+--             Just e' -> procE e' 
+--             Nothing -> -- FIXME: Consider contextual information
+--                 if not (isPpr f) && takeDocuments f then 
+--                     let es' = [ fromJust $ lookup y env | EVar _ y _ <- es ]
+--                     in procE (EVar Nothing f es') 
+--                 else -- is it really needed ?
+--                     liftM (EVar a f) (mapM (genE env) es)
+--       genE env (ECon a f es)    = liftM (ECon a f) $ mapM (genE env) es
+--       genE env (EIf a e1 e2 e3) = liftM3 (EIf a) (genE env e1) (genE env e2) (genE env e3)
+--       genE env (EPrim a f es)   = liftM (EPrim a f) $ mapM (genE env) es 
+--       genE env (ESeq a e1 e2)   = liftM2 (ESeq a) (genE env e1) (genE env e2)
+--       genE env (ELine a)        = return $ ELine a 
+--       genE env (EGroup a e)     = liftM (EGroup a) (genE env e)
+--       genE env (ENest a e1 e2)  = liftM2 (ENest a) (genE env e1) (genE env e2)
+--       genE env (EText a e)      = liftM (EText a) (genE env e)
+--       genE env (EAltL a e1 e2)  = liftM2 (EAltL a) (genE env e1) (genE env e2)
+--       genE env (EReify a e1 e2) = liftM2 (EReify a) (genE env e1) (genE env e2)
+--       genE env (EInt a i)       = return $ EInt a i 
+--       genE env (EString a s)    = return $ EString a s
+           
+
+--       takeDocuments f = 
+--           case lookup f tMap of 
+--             Just (ts,t) ->
+--                 not $ null [ 1 | TyDocument <- ts ]
+--             Nothing -> 
+--                 False                  
+          
+--       isPpr f = 
+--           case lookup f tMap of
+--             Just (ts,t) -> elem TyInput ts 
+--             _           -> False 
+
+partialEval :: Show a => (Prog a, [(Name,[Type],Type)]) -> (Prog (IDed a), [(Name,[Type],Type)])
+partialEval (prog_, sign) =
+    let (_,_,progs') = execState (mapM (driveD [] [] []) mainDecl) (0,[],[])
+    in unzip $ rearrange $ reverse $ progs'
     where
+      mainFunc = head [ f | Decl _ f _ _ <- prog ]
+      mainDecl = [ d | d@(Decl _ f _ _) <- prog, f == mainFunc ]
+
+
+      rearrange :: [(Decl a, (Name,[Type],Type))] -> [(Decl a, (Name,[Type],Type))]
+      rearrange sprog =
+          [ (d,s) | ( (d@(Decl _ f _ _)) ,s) <- sprog, f == mainFunc ]
+          ++ sortBy (compare `on` h) [ (d,s) | ( (d@(Decl _ f _ _)) ,s) <- sprog, f /= mainFunc ]
+             where h ((Decl _ f _ _),_) = f
+
       prog = assignUnique prog_ 
       tMap = [ (f,(ts,t)) | (f,ts,t) <- sign ]
+      signOf f = case lookup f tMap of 
+                   Just t -> t 
+                   Nothing -> error $ "The type of " ++ show f ++ " is unknown." 
 
-      idOf e = let IDed i _ = info e in i 
+      idOf e = let Just (i,_) = info e in i 
 
+      addRule :: c -> State (a,b,[c]) ()
       addRule r = do {(i,p,rs) <- get; put (i,p,r:rs) }
-      newName (Name f) = do {(i,p,rs) <- get; put (i+1,p,rs); return (Name $ f ++ "'" ++ show i)}
+      --      newName (Name f) = do {(i,p,rs) <- get; put (i+1,p,rs); return (Name $ f ++ "_" ++ show i)}
+    
+      newName (Name f) sargs sargs_env  = do rs <- fmap concat $ mapM h sargs
+                                             es <- fmap concat $ mapM (h . snd) sargs_env
+                                             return $ Name $ f ++ rs ++ if null sargs_env then "" else  "__" ++ es
+          where
+            h (Left e)  = return $ "_D" ++ show (idOf e)
+            h (Right e) = fmap ("_C" ++) $ enc (eraseID e)
+
+            enc (ECon _ c []) = return $ show c 
+            enc (EInt _ i)    = return $ show i 
+            enc _             = do {(i,p,rs) <- get; put (i+1,p,rs); return ("x"++ show i)}
 
 
-      checkGenerated f es =
-          do {(i,p,rs) <- get; return $ elem (f,map idOf es) p }
+      val (Left e)  = Left $ idOf e     -- Documents 
+      val (Right e) = Right $ eraseID e -- Contexts 
 
-      registerGenerated f es =
-          do {(i,p,rs) <- get; put (i, (f,map idOf es):p,rs) }
+      checkGenerated f env es =
+          do {(i,p,rs) <- get; return $ lookup (f,map val es,map (\(x,y) -> (x,val y)) env) p }
+
+      registerGenerated f env es g =
+          do {(i,p,rs) <- get; put (i, ((f,map val es,map (\(x,y) -> (x,val y)) env),g):p,rs) }
+      
+      conv True  = ECon Nothing (Name "True") []
+      conv False = ECon Nothing (Name "False") []
+
+      num (EInt _ i) = i 
+      num e          = error $ "Not an integer: " ++ show e 
+
+      eraseID = fmap (\_ -> ()) 
+
+      showEnv env = pretty 80 $ brackets $
+                     foldDoc (\x y -> x <> text "," <> y)
+                                $ map (\(x,y) -> text (show x) <> text "->" <> case y of { Left z -> text "Left" <+> pprExp 0 z; Right z -> text "Right" <+> pprExp 0 z}) env 
+     
+      showSArgs sargs = pretty 80 $ brackets $ 
+                          foldDoc (\x y -> x <> text "," <> y)
+                                $ map (\y -> case y of { Left z -> text "Left" <+> pprExp 0 z; Right z -> text "Right" <+> pprExp 0 z}) sargs 
+
+      showDArgs dargs = pretty 80 $ brackets $ 
+                          foldDoc (\x y -> x <> text "," <> y) 
+                                $ map (pprExp 0) dargs 
+
+      -- fromJust' (Just x) = x 
+      -- fromJust' _ = error "Are you kidding me?" 
+
+      -- driveD :: [Either (Exp (IDed a)) (Exp (IDed a))]
+      --           -> Decl (IDed a)
+      --           -> State (Int, [((Name,[Either Int (Exp ())]),Name)], [(Decl (IDed a), (Name,[Type],Type))]) ()
+      driveD [] _ _ (Decl a f ps e) =
+          do { let (ts,t) = signOf f 
+             ; let bv = nub $ concatMap freeVarsP ps -- nub is not necessary 
+             ; e' <- driveE bv [] e
+             ; addRule ((Decl a f ps e'), (f,ts,t))}
+      driveD sargs fvs sargs_env (Decl a f ps e) = trace ("> " ++ showSArgs sargs ++ "\n" ++ show f) $ 
+          let (ts,t) = signOf f 
+              sps = [ p | (p,t) <- zip ps ts, t /= TyInput ]
+              dps = [ p | (p,t) <- zip ps ts, t == TyInput ]
+              env = sortBy (compare `on` fst) $ zip [ x | PVar _ x <- sps ] sargs
+              bv  = nub $ fvs ++ concatMap freeVarsP dps -- nub is not necessary 
+--              fvs = nub $ concatMap freeVars [ e | Left e <- sargs ] -- nub is not necessary because of linearity 
+          in -- trace (showEnv env ++ "\n") $ 
+            do { g <- fmap fromJust $ checkGenerated f sargs_env sargs
+               -- ; registerGenerated f sargs g 
+               ; e' <- driveE bv env e
+               ; addRule ( Decl a g ([PVar Nothing n | n <- fvs]++dps) e', 
+                                    (g, [TyInput | _ <- fvs] ++ [t | t <- ts, t == TyInput ],t)) 
+               }
+
+      driveE bv env e = do { e' <- driveE' bv env e
+                           ; trace (">>" ++showEnv env ++ "\n>>" ++ (pretty 80 $ group $ 
+                                    pprExp 0 e </> text "-> " <> nest 4 (pprExp 0 e'))++ "\n") $ return ()
+                           ; return e' }
 
 
-
-      prettyprintings = 
-          filter (\(Decl _ f ps e) -> isPpr f) prog
-
-      layoutings = 
-          filter (\(Decl _ f ps e) -> not $ isPpr f) prog
-
-                 
-          
-      isPpr f = 
-          case lookup f tMap of
-            Just (ts,t) -> elem TyInput ts 
-            _           -> False 
+      driveE' bv env (EVar a f es) = -- trace (">>" ++showEnv env ++ "\n" ++ show (pretty 80 $ pprExp 0  (EVar a f es)) ++ "\n\n") $ 
+          case lookup f env of 
+            Just (Left e) -> 
+                return e -- really correct? 
+            Just (Right e) ->
+                return e -- e is a tree or a integer or a string 
+            Nothing | elem f bv -> -- f is an input variable----es must be []
+                return $ EVar a f es 
+            Nothing | not (elem f bv) -> -- f may be other function call
+                do { es' <- mapM (driveE bv env) es
+                   ; let (ts,t) = signOf f 
+                   ; let sargs = [ case t of { TyDocument -> Left e; TyContext -> Right e }
+                                             | (e,t) <- zip es' ts, t /= TyInput ]
+                   ; let orig_sargs = [ case t of { TyDocument -> Left e; TyContext -> Right e }
+                                             | (e,t) <- zip es ts, t /= TyInput ]
+                   ; let dargs = [ e | (e,t) <- zip es' ts, t == TyInput]
+                   ; let freeContextDocVars = map fst env `intersect` (nub $ concatMap freeVars [ e | Left e <- orig_sargs ])
+                   ; let freeInputVars = bv `intersect` (nub $ concatMap freeVars [ e | Left e <- sargs ]) -- nub is not necessary because of linearity 
+                   ; let sargs_env = sortBy (compare `on` fst) $ [ (x, fromJust $ lookup x env) | x <- freeContextDocVars ]
+                   ; v <- checkGenerated f sargs_env sargs 
+                   ; let gcall g = EVar a g ([EVar Nothing n [] | n <- freeInputVars ]++dargs)
+                   --                   ; trace (">>>"++showDArgs dargs ++ " "++showSArgs sargs++ " " ++ " <<" ++  (pretty 80 $ pprExp 0 $ (EVar a f es')) ++ ">> "  ++(pretty 80 $ pprExp 0 $ gcall (Name "XXX"))) (return ()) 
+                   ; case v of 
+                       Just g -> return $ gcall g
+                       Nothing -> 
+                           do { g <- if null sargs then return f else newName f sargs sargs_env 
+                              ; registerGenerated f sargs_env sargs g 
+                              ; mapM_ (driveD sargs freeInputVars sargs_env) [ d | d@(Decl _ f' _ _) <- prog, f'==f ]                             
+                              ; return $ gcall g }
+                   }
             
 
-partialEval = undefined 
+      driveE' bv env (ECon  a c es)   = liftM  (ECon a c) $ mapM (driveE bv env) es 
+      driveE' bv env (EPrim a (Name s) es) = 
+          case s of 
+            "==" -> 
+                do { [e1,e2] <- mapM (driveE bv env) es 
+                   ; return $ conv (eraseID e1 == eraseID e2) }
+            "/=" -> 
+                do { [e1,e2] <- mapM (driveE bv env) es 
+                   ; return $ conv (eraseID e1 /= eraseID e2) }
+            "<" ->
+                do { [e1,e2] <- mapM (driveE bv env) es
+                   ; return $ conv (num e1 < num e2) }
+            ">" ->
+                do { [e1,e2] <- mapM (driveE bv env) es 
+                   ; return $ conv (num e1 > num e2) }
+            "<=" ->
+                do { [e1,e2] <- mapM (driveE bv env) es
+                   ; return $ conv (num e1 <= num e2) }
+            ">=" -> 
+                do { [e1,e2] <- mapM (driveE bv env) es 
+                   ; return $ conv (num e1 >= num e2) }
+            "not" ->
+                do { [e] <- mapM (driveE bv env) es 
+                   ; return $ conv (eraseID e == eraseID (conv False)) }
+            _ ->  liftM  (EPrim a $ Name s) $ mapM (driveE bv env) es 
+      driveE' bv env (EIf a e1 e2 e3) = 
+          do { e1' <- driveE bv env e1 
+             ; case e1' of 
+                 ECon _ (Name "True") [] -> 
+                     driveE bv env e2 
+                 ECon _ (Name "False") [] ->
+                     driveE bv env e3 
+                 _ ->
+                     error $ "Not speified " ++ show env ++ "\n" ++ show e1 }
+      driveE' bv env (ESeq a e1 e2)   = liftM2 (ESeq a) (driveE bv env e1) (driveE bv env e2)
+      driveE' bv env (EText a e)      = liftM  (EText a) (driveE bv env e)
+      driveE' bv env (EReify a e1 e2) = liftM2 (EReify a) (driveE bv env e1) (driveE bv env e2)
+      driveE' bv env (EAltL a e1 e2)  = liftM2 (EAltL a)  (driveE bv env e1) (driveE bv env e2)
+      driveE' bv env (EInt a i)       = return $ EInt a i 
+      driveE' bv env (EString a i)    = return $ EString a i 
+
+                
+            
+                
+             
+          

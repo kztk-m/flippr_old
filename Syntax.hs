@@ -11,6 +11,8 @@ import Data.Foldable hiding ( concatMap )
 
 import Data.List ( (\\) )
 
+import WadlerPpr 
+
 data Name = Name String deriving (Eq,Ord,Typeable)
 
           
@@ -42,7 +44,7 @@ data Exp a = EVar   a Name [Exp a] -- [Exp] must be of the form of [EVar _ []] o
            | EReify a (Exp a) (Exp a)    -- reify d x 
            | EInt   a Int        -- For ENest 
            | EString a String    -- For EText 
-             deriving (Show, Functor, Foldable, Traversable) 
+             deriving (Show, Functor, Foldable, Traversable, Eq, Ord) 
  
 -- Retreive "additional information"
 info :: Exp a -> a 
@@ -95,4 +97,83 @@ freeVars exp = S.toList $ S.fromList $ f exp
       f (EReify _ e1 e2) = f e1 ++ f e2
       f _            = []
 
+forgetLayout :: Prog a -> Prog a 
+forgetLayout prog = map forgetD prog 
+    where
+      forgetD (Decl a f ps e) = Decl a f ps (forgetE e)
+
+      forgetE (EVar a f arg) = EVar  a f (map forgetE arg)
+      forgetE (ECon a f es)  = ECon  a f $ map forgetE es 
+      forgetE (EPrim a f es) = EPrim a f $ map forgetE es 
+      forgetE (EIf a e1 e2 e3) = EIf a (forgetE e1) (forgetE e2) (forgetE e3) 
+      forgetE (ESeq a e1 e2) = ESeq a (forgetE e1) (forgetE e2)
+      forgetE (ELine a)      = EVar a (Name "whites1") []
+      forgetE (EGroup _ e)   = forgetE e 
+      forgetE (ENest _ _ e)  = forgetE e 
+      forgetE (EText a e)    = EText a (forgetE e) 
+      forgetE (EReify a e1 e2) = EReify a (forgetE e1) (forgetE e2)
+      forgetE (EAltL  a e1 e2) = EAltL  a (forgetE e1) (forgetE e2)
+      forgetE (EInt a i) = EInt a i 
+      forgetE (EString a s) = EString a s
+
                 
+
+
+pprProg ds = foldDoc (\x y -> x <> text "\n\n" <> y) (map pprD ds) 
+pprD (Decl _ f ps e) = 
+    group (text (show f) <+> foldDoc (</>) (map pprPat ps) <+> text "=") <>
+          nest 4 (line <> pprExp 0 e)
+
+precAlt = 5
+precSeq = 6 
+precApp = 9      
+
+pprPat (PVar _ x) = text (show x)
+pprPat (PCon _ (Name "Cons") [x,y]) = parens (pprPat x <> text ":" <> pprPat y)
+pprPat (PCon _ (Name "Nil")  [])    = text "[]"
+pprPat (PCon _ c ps)         = parens (text (show c) <+> 
+                                                foldDoc (<+>) (map pprPat ps))
+
+parensWhen b d = if b then parens d else d 
+                 
+asBin op [x1,x2] = 
+    pprExp precApp x1 <+> text op <+> pprExp precApp x2 
+
+pprExp i (EVar _ f [])   = text (show f) 
+pprExp i (EVar _ f xs)   = group $ parensWhen (i >= precApp) $ text (show f) <+> foldDoc (<+>) (map (pprExp precApp) xs)
+pprExp i (ECon _ c [])   = text (show c) 
+pprExp i (ECon _ c xs)   = group $ parensWhen (i >= precApp) $ text (show c) <+> foldDoc (<+>) (map (pprExp precApp) xs)
+pprExp i (EIf _ e1 e2 e3)= group $ text "if" <+> pprExp 0 e1 <+> text "then" 
+                                        <> nest 4 (line <> pprExp 1 e2)
+                                        <> line <> text "else" 
+                                        <> nest 4 (line <> pprExp 0 e3)
+pprExp i (EPrim _ f [])   = text (show f) 
+pprExp i (EPrim _ (Name f) xs)   = 
+          case f of 
+            "==" -> asBin "==" xs 
+            "/=" -> asBin "==" xs 
+            "<=" -> asBin "<=" xs 
+            ">=" -> asBin ">=" xs
+            "<"  -> asBin "<" xs 
+            ">"  -> asBin ">" xs 
+            _ ->
+                group $ parensWhen (i >= precApp) $ text f <+> foldDoc (<+>) (map (pprExp precApp) xs)
+pprExp i (ESeq _ e1 e2)  = group $ parensWhen (i >= precSeq) $ 
+                                  pprExp (precSeq-1) e1 </> text "<>" <+> nest 3 (pprExp (precSeq-1) e2)
+pprExp i (ELine _)       = text "line"
+pprExp i (EGroup _ e)    = parensWhen (i >= precApp) $ group $ 
+                                text "group" </> nest 2 (pprExp precApp e)
+pprExp i (ENest _ e1 e2) = parensWhen (i >= precApp) $ 
+                                 group (text "nest" <+> pprExp precApp e1 </> nest 2 (pprExp precApp e2))
+
+pprExp i (EText _ e)     = parensWhen (i >= precApp) $ 
+                                 text "text" <+> pprExp precApp e
+pprExp i (EAltL _ e1 e2) = parensWhen (i >= precAlt) $ group $ 
+                                 pprExp (precAlt-1) e1 </> text "<+" </> pprExp (precAlt-1) e2 
+                                        
+pprExp i (EReify _ e1 e2) = parensWhen (i >= precAlt) $ group $ 
+                                 text "reify" <+> pprExp precApp e1 </> nest 2 (pprExp precApp e2)
+
+pprExp i (EInt _ j)       = text (show j)
+pprExp i (EString _ s)    = text (show s)
+

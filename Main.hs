@@ -35,7 +35,7 @@ main = do { args <- getArgs
           ; putStrLn $ pretty 80 $ 
                 foldDoc (</>) $ map (text . show) tys
           ; putStrLn $ 
-                codeGenPpr $ fst $ inline (program,tys)
+                codeGenPpr $ fst $ desugar (forgetLayout program,tys)
           -- ; putStrLn $ "import Examples.Defs\n"
           --              ++ (codeGen program (invert program))
           }

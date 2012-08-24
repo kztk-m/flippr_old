@@ -28,21 +28,6 @@ data FExp = FIgnore         -- \_ -> []
 data PPat = PPVar Name
           | PPCon Name [PPat]
 
-forgetLayout :: Prog a -> Prog a 
-forgetLayout prog = map forgetD prog 
-    where
-      forgetD (Decl a f ps e) = Decl a f ps (forgetE e)
-
-      forgetE (EVar a f arg) = EVar a f (map forgetE arg)
-      forgetE (ESeq a e1 e2) = ESeq a (forgetE e1) (forgetE e2)
-      forgetE (ELine a)      = EVar a (Name "whites1") []
-      forgetE (EGroup _ e)   = forgetE e 
-      forgetE (ENest _ _ e)  = forgetE e 
-      forgetE (EText a e)    = EText a (forgetE e) 
-      forgetE (EReify a e1 e2) = EReify a (forgetE e1) (forgetE e2)
-      forgetE (EAltL  a e1 e2) = EAltL  a (forgetE e1) (forgetE e2)
-      forgetE (EInt a i) = EInt a i 
-      forgetE (EString a s) = EString a s
 
 invert :: Prog a -> (Name, ParseProg)
 invert prog_ = (main, map inv functions)
