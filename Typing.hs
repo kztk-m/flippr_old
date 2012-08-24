@@ -4,9 +4,9 @@ module Typing where
 To know which arguments is either of:
 (1) input tree, which can be pattern matched, but 
     called only by variables.
-(2) context information, which can be pattern matched, but 
-    called only by context information variables
-    or a constant.
+(2) context information, --which can be pattern matched--, 
+    which cannot be pattern matched and 
+    called only by context information variables or a constant.
 (3) documents, which cannot be pattern matched, 
     can be an expression.    
 
@@ -43,10 +43,10 @@ data Constraint = CEq Ty Ty
 data Ty = TyVar Int 
         | Ty    Type 
 
-gatherContraint :: Prog -> ( [(Name,[Ty],Ty)], [Constraint])
+gatherContraint :: Prog a -> ( [(Name,[Ty],Ty)], [Constraint])
 gatherContraint prog = flip evalState 0 $
     do { fs <- mapM assignTyVars $ map head $ groupBy ((==) `on` (\(f,ps) -> f)) 
-                                     [(f,ps) | Decl f ps e <- prog ]
+                                     [(f,ps) | Decl _ f ps e <- prog ]
        ; c <- mapM (gatherD fs) prog 
        ; return (fs,concat c) }
     where
@@ -57,24 +57,28 @@ gatherContraint prog = flip evalState 0 $
              ; is <- mapM (\_ -> newTyVar) ps 
              ; return $ (f,is,i) }
 
-      gatherD fs (Decl f ps e) = 
+      gatherD fs (Decl _ f ps e) = 
           do { let (is,i) = head $ [ (is,i) | (g,is,i) <- fs, g == f ]
              ; cenvs <- mapM gatherP ps -- mapM (uncurry gatherP) $ zip is ps 
              ; let (c1,envs,ts) = unzip3 cenvs 
              ; (c2,t)     <- gatherE fs (concat envs) e
              ; return $ zipWith CEq ts is ++ (CEq t i : concat c1 ++ c2) }
 
-      gatherP (PVar x) = do { j <- newTyVar
-                            ; return ([], [(x,j)], j) }
-      gatherP (PCon x ps) = 
-          do { j <- newTyVar 
+      gatherP (PVar _ x) = do { j <- newTyVar
+                              ; return ([], [(x,j)], j) }
+      gatherP (PCon _ x ps) = 
+          do { -- j <- newTyVar 
              ; cenvs <- mapM gatherP ps 
              ; let (cs,envs,ts) = unzip3 cenvs 
-             ; return ( Cp j : map Cp ts ++ concat cs,
+             -- ; return ( Cp j : map Cp ts ++ concat cs,
+             --            concat envs, 
+             --            j ) 
+             ; return ( zipWith CEq ts (cycle [Ty TyInput]) ++ concat cs,
                         concat envs, 
-                        j ) }
+                        Ty TyInput  )
+             }
 
-      gatherE fs env (EVar f es) =
+      gatherE fs env (EVar _ f es) =
           case lookup f env of 
             Just t | null es -> return ([],t) 
             Nothing ->
@@ -89,53 +93,53 @@ gatherContraint prog = flip evalState 0 $
                       error $ "Number of arguments mismatch: call of " ++ show f 
                   _ -> 
                       error $ "No such function or variable: " ++ show f 
-      gatherE fs env (ESeq e1 e2) =
+      gatherE fs env (ESeq _ e1 e2) =
           do { (c1,t1) <- gatherE fs env e1 
              ; (c2,t2) <- gatherE fs env e2 
              ; return ( CEq t1 (Ty TyDocument): CEq t2 (Ty TyDocument) : c1 ++ c2, 
                         Ty TyDocument ) }
-      gatherE fs env ELine =
+      gatherE fs env (ELine _) =
           do { return ( [], Ty TyDocument ) }
-      gatherE fs env (EGroup e) = 
+      gatherE fs env (EGroup _ e) = 
           do { (c,t) <- gatherE fs env e 
              ; return ( CEq t (Ty TyDocument):c, 
                         Ty TyDocument ) }
-      gatherE fs env (ENest _ e) =
+      gatherE fs env (ENest _ _ e) =
           do { (c,t) <- gatherE fs env e 
              ; return ( CEq t (Ty TyDocument):c,
                         Ty TyDocument ) }
-      gatherE fs env (EText e) =
+      gatherE fs env (EText _ e) =
           do { (c,t) <- gatherE fs env e 
              ; return ( CEq t (Ty TyConstant):c,
                         Ty TyDocument ) }
-      gatherE fs env (EAltL e1 e2) =
+      gatherE fs env (EAltL _ e1 e2) =
           do { (c1,t1) <- gatherE fs env e1 
              ; (c2,t2) <- gatherE fs env e2 
              ; return ( CEq t1 (Ty TyDocument): CEq t2 (Ty TyDocument) : c1 ++ c2, 
                         Ty TyDocument ) }
-      gatherE fs env (EReify e1 e2) =
+      gatherE fs env (EReify _ e1 e2) =
           do { (c1,t1) <- gatherE fs env e1 
              ; (c2,t2) <- gatherE fs env e2 
              ; return ( CEq t1 (Ty TyDocument): CEq t2 (Ty TyInput) : c1 ++ c2, 
                         Ty TyDocument ) }
-      gatherE fs env (EInt i) =
+      gatherE fs env (EInt _ i) =
           return ( [], Ty TyConstant ) 
-      gatherE fs env (EString str) =
+      gatherE fs env (EString _ str) =
           return ( [], Ty TyConstant ) 
                            
-      gatherE fs env (ECon _ es) =
+      gatherE fs env (ECon _ _ es) =
           do { (cs,ts) <- fmap unzip $ mapM (gatherE fs env) es 
              ; return $ ( zipWith CEq ts (cycle [Ty TyConstant]) ++ concat cs, 
                           Ty TyConstant ) }
 
-      gatherE fs env (EIf e1 e2 e3) =
+      gatherE fs env (EIf _ e1 e2 e3) =
           do { (c1,t1) <- gatherE fs env e1
              ; (c2,t2) <- gatherE fs env e2 
              ; (c3,t3) <- gatherE fs env e3 
              ; return $ ( CEq t1 (Ty TyContext) : CEq t2 t3 : c1 ++ c2 ++ c3, 
                           t2 ) }
 
-      gatherE fs env (EPrim (Name n) es) =
+      gatherE fs env (EPrim _ (Name n) es) =
           do { (cs,ts) <- fmap unzip $ mapM (gatherE fs env) es 
              ; let ty_u = ([Ty TyContext],Ty TyContext) 
              ; let ty_b = ([Ty TyContext,Ty TyContext],Ty TyContext) 
@@ -211,7 +215,7 @@ applyTy sub (TyVar i) =
       Just d  -> d 
       Nothing -> TyVar i
           
-typing :: Prog -> [(Name,[Type],Type)]
+typing :: Prog a -> [(Name,[Type],Type)]
 typing prog =
     let (tmpl,constraint) = gatherContraint prog 
         subst             = solveConstraint constraint

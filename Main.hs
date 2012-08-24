@@ -12,6 +12,7 @@ import Parser
 import CodeGen.Haskell
 import Inverter
 import Typing 
+import Desugar 
 
 predefinedFunctions = 
     "whites  = text \"\" <+ whites1;\n" ++
@@ -33,6 +34,8 @@ main = do { args <- getArgs
           ; let tys  = typing program
           ; putStrLn $ pretty 80 $ 
                 foldDoc (</>) $ map (text . show) tys
-          ; putStrLn $ "import Examples.Defs\n"
-                       ++ (codeGen program (invert program))
+          ; putStrLn $ 
+                codeGenPpr $ fst $ inline (program,tys)
+          -- ; putStrLn $ "import Examples.Defs\n"
+          --              ++ (codeGen program (invert program))
           }
