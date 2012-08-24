@@ -25,7 +25,10 @@ tokens :-
        ":"                   { Sym }
        "["                   { Sym }
        "]"                   { Sym }
-       [\=\+\-\*\/\<\>\$]+   { \s -> Sym s }
+       "if"                  { Key }
+       "then"                { Key }
+       "else"                { Key }                                                
+       [\=\+\-\*\/\<\>\$\|\&]+ { \s -> Sym s }
        @string               { \s -> String (read s) } 
        $digit+               { \s -> Number (read s) } 
        @ident                { \s -> Ident s } 
@@ -33,6 +36,7 @@ tokens :-
 
 {
 data Token = Sym String 
+           | Key String 
            | Ident String 
            | CIdent String 
            | String String 

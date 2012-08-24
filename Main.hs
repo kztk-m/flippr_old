@@ -11,12 +11,13 @@ import Control.Monad
 import Parser
 import CodeGen.Haskell
 import Inverter
+import Typing 
 
 predefinedFunctions = 
     "whites  = text \"\" <+ whites1;\n" ++
     "whites1 = white <> whites;\n"++
-    "white = text \" \" <+ text \"\\n\" <+ text \"\\r\" <+ text \"\\t\";\n" 
-
+    "white = text \" \" <+ text \"\\n\" <+ text \"\\r\" <+ text \"\\t\";\n"  ++
+    "line0 = line <+ text \"\";\n" 
 
 usage = 
     do progName <- getProgName 
@@ -29,6 +30,9 @@ main = do { args <- getArgs
           ; r <- readFile filename 
           ; let code = r ++ ";\n" ++ predefinedFunctions 
           ; let program = parseProg code
+          ; let tys  = typing program
+          ; putStrLn $ pretty 80 $ 
+                foldDoc (</>) $ map (text . show) tys
           ; putStrLn $ "import Examples.Defs\n"
                        ++ (codeGen program (invert program))
           }

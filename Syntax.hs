@@ -26,6 +26,9 @@ data Pat = PVar Name
 -- TODO :: ... 
 
 data Exp = EVar   Name [Exp] -- [Exp] must be of the form of [EVar _ []] or [] 
+         | ECon   Name [Exp]   -- Must be eliminated by desugaring 
+         | EIf    Exp Exp Exp  -- Must be eliminated by desugaring 
+         | EPrim  Name [Exp] -- Must be eliminated by desugaring 
          | ESeq   Exp Exp    -- Wadler's <>
          | ELine             -- Wadler's line
          | EGroup Exp        -- Wadler's group 
@@ -36,11 +39,6 @@ data Exp = EVar   Name [Exp] -- [Exp] must be of the form of [EVar _ []] or []
          | EInt   Int        -- For ENest 
          | EString String    -- For EText 
            deriving Show 
-
-data Val = VCon Name [Val]
-         | VString String
-         | VInt    Int 
-         deriving (Show, Typeable)
 
 funcs :: Prog -> [Name]
 funcs decls = S.toList $ S.fromList $ concatMap funcsD decls
