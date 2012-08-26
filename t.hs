@@ -1,8 +1,3 @@
-import Examples.Defs
-import WadlerPpr 
-
-x <+ y = x 
-
 pprMain x =
     _ppr__C0_CR x
 

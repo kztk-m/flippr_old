@@ -1,5 +1,5 @@
 {-# LANGUAGE NoMonomorphismRestriction #-}
-module Desugar where 
+module Desugar (desugar) where 
 
 import Data.Graph 
 import Data.Unique 
@@ -24,7 +24,7 @@ import Syntax
 
 
 
-desugar = superCompile . first assignUnique  
+desugar = inline . superCompile . first assignUnique  
     where
       first f (x,y) = (f x,y)
 
@@ -47,7 +47,9 @@ type EncodedEnv = [(Name, Enc)]
 data Enc = EncThunk Int EncodedEnv 
          | EncValue (Exp ()) deriving (Eq,Ord)
 
-
+{-|
+   An implementation of supercompilation specialized to our program.
+-}
 superCompile :: (Prog (IDed a), [(Name,[Type],Type)]) -> (Prog (IDed a), [(Name,[Type],Type)])
 superCompile (prog, sign) = 
     let (_,_,signProg) = 
@@ -162,7 +164,7 @@ superCompile (prog, sign) =
               env = sortBy (compare `on` fst) $ zip [ x | PVar _ x <- sps ] sargs
               bv     = nub $ fvs ++ concatMap freeVarsP dps
           in do { e' <- driveE bv env e 
-                ; trace (">>>> "++ showEnv env ++ " " ++ (pretty 80 $ (foldDoc (<+>) (map pprPat dps))) ++ " " ++ show fvs ++ "\n>>>> " ++ showExp e ++ "\n>>>> -> " ++ showExp e' ++"\n\n") (return ())
+--                ; trace (">>>> "++ showEnv env ++ " " ++ (pretty 80 $ (foldDoc (<+>) (map pprPat dps))) ++ " " ++ show fvs ++ "\n>>>> " ++ showExp e ++ "\n>>>> -> " ++ showExp e' ++"\n\n") (return ())
                 ; addRule ( Decl a g ([PVar Nothing n | n <- fvs]++dps) e'
                           , (g, [TyInput | _ <- fvs] ++ [t | t <- ts, t == TyInput ],t)) }
 
@@ -205,8 +207,8 @@ superCompile (prog, sign) =
                    ; let freeInputVars = bv `intersect` (nub $ concatMap freeVarsT sargs) -- nub is not necessary because of linearity 
                    ; y <- checkRegistered f sargs -- id envRestricted
                    ; let gcall g = EVar Nothing g ([EVar Nothing n [] | n <- freeInputVars ]++dargs)
-                   ; trace ("SArgs> " ++ showSArgs sargs) (return ())
-                   ; trace (showEnv env ++ "," ++ show bv ++ " :- " ++ showExp (EVar id f es) ++ "\n  ->" ++ showExp (gcall (Name "XXX"))) (return ()) 
+--                   ; trace ("SArgs> " ++ showSArgs sargs) (return ())
+--                   ; trace (showEnv env ++ "," ++ show bv ++ " :- " ++ showExp (EVar id f es) ++ "\n  ->" ++ showExp (gcall (Name "XXX"))) (return ()) 
                    ; case y of 
                        Just g -> return $ gcall g 
                        Nothing -> 
@@ -280,16 +282,19 @@ replaceE env e = go e
       go (EInt a i)       = EInt a i 
       go (EString a s)    = EString a s 
 
-
+{-| 
+  Inlining function 
+-}
 inline :: (Prog a, [(Name,[Type],Type)]) -> (Prog a, [(Name,[Type],Type)])
-inline (prog, sign) = 
-    ( inlinedProg 
-      ++ unprocedProg 
-    , sign )
+inline (prog, sign) = ( inlinedProg++unprocedProg, sign )
     where
-      inlinedProg = [ inlineD d | 
-                      d@(Decl _ f _ _) <- prog, 
-                      isPpr f || isRecursive f || not (takeDocuments f) ]
+      -- inlinedProg = [ inlineD d | 
+      --                 d@(Decl _ f _ _) <- prog, 
+      --                 isPpr f || isRecursive f || not (takeDocuments f) ]
+      mainFunc = head [ f | Decl _ f _ _ <- prog ]
+
+      inlinedProg = 
+          [ inlineD d | d@(Decl _ f _ _) <- prog, not (inlinable f) ]
 
       unprocedProg =
           [ d | d@(Decl _ f _ _) <- prog, not (elem f lhs), elem f rhs ]
@@ -308,26 +313,40 @@ inline (prog, sign) =
 
       isRecursive f = fromJust $ lookup f recursiveMap 
 
-      takeDocuments f = 
-          case lookup f tMap of 
-            Just (ts,t) ->
-                not $ null [ 1 | TyDocument <- ts ]
-            Nothing -> 
-                False 
+      -- Inlinable functions (1) do not have pattern matches in any arguments
+      --                     (2) are not recursive 
+      --                     (3) takes more than one argument 
+      --                            
+      inlinable :: Name -> Bool 
+      inlinable f 
+          | f == mainFunc 
+              = False 
+          | [ps] <- [ ps | Decl _ g ps _ <- prog, g == f ]
+                 = null [ c | PCon _ c _ <- ps ]
+                   &&  not (isRecursive f) &&  not (null ps)
+          | otherwise = False 
+
+      -- takeDocuments f = 
+      --     case lookup f tMap of 
+      --       Just (ts,t) ->
+      --           not $ null [ 1 | TyDocument <- ts ]
+      --       Nothing -> 
+      --           False 
 
       inlineD (Decl i f ps e) = Decl i f ps (inlineE (concatMap freeVarsP ps) [] e)
 
       inlineE bv env (EVar a f es) 
-          | f `elem` (map fst env) = 
-              fromJust $ lookup f env 
           | f `elem` bv = 
               EVar a f es 
-          | not (isPpr f) && not (isRecursive f) && takeDocuments f = 
+          | f `elem` (map fst env) = 
+              fromJust $ lookup f env 
+          | inlinable f = 
               case [ (ps',e') | Decl _ f' ps' e' <- prog, f' == f  ] of 
                 [(ps',e')] -> -- ps' must be variables
-                    inlineE [] (zip [ x | PVar i x <- ps' ] (map (inlineE bv env ) es)) e' 
+                    let newEnv = zip [ x | PVar _ x <- ps' ] (map (inlineE bv env ) es) 
+                    in inlineE [] newEnv e' 
                 [] ->
-                    error $ "No such layouting function: " ++ show f ++ ".\n"
+                    error $ "No such function: " ++ show f ++ ".\n"
                 _ ->
                     error $ "The function " ++ show f ++ " has multiple definitions.\n" 
           | otherwise =
