@@ -1,0 +1,117 @@
+%Memo 
+
+You can make an HTML-version of the memo by using the following command.
+
+    pandoc -s Memo > Memo.html 
+
+
+TODO lists
+----------
+
+  * Allow parsers to report more detailed parse errors.
+    For example, we would a paper to make an error message like
+
+       Parse Error at Line .. Column .. near ...
+
+
+  * Allow parses to return a parsed string in addition to usual parsing 
+    results. Note that this parsed string is less likely required compared 
+    with parsing results, which is used to implement 
+    
+             d = ...
+             ppr(Var x) = reify d x
+                                
+    Thus, we have to use lazy evaluation for the purpose.                                       
+
+
+    In addition, it would be better to provide a special notations like
+    
+         charOf cond
+
+    that works as 
+
+         foldr (<+) fail [ c | c <- [minBound :: Char .. maxBound :: Char ], cond c ]
+
+    in pretty-printing and works as 
+
+         TDParser.charOf cond 
+
+    that accepts any character satisfying the condition.
+
+
+    
+    Then, we can define like 
+      
+         alphaNums = text "" <+ charOf isAlphaNum <> alphaNums 
+         d = charOf isAlpha <> alphaNums 
+         ppr(Var x) = reify d x
+
+    One might think that alphaNums should be written in the form of
+  
+         alphaNums = many (charOf isAlphaNum) 
+
+    However, the function `many`, which can be defined as 
+
+         many d = text "" <+ d <> many d 
+
+    does not satisfy the linearity restriction. We are concerning that introducing 
+    operators like `many` would confuse users.
+
+
+  * Allow invertible functions in the program.
+    For example, if we write bij a2i, it uses bij a2i in ppr 
+    and bij_i a2i in parsing; where users are responsible to the definition of 
+    both direction. An intended use is 
+
+         ppr (Int i) = text (bij a2i i)
+
+    where we assume that bij and bij_i are field names for the following datatype.
+
+         data Bij a b = Bij {bij :: a -> b, bij_i :: b -> a }
+    
+    Any other good notations?    
+
+  * Is it possible to write pretty pretter for this system by using 
+    this system? 
+
+  * How about introducing pattern-guarads? This enables us to investigate 
+    a subtree before traversing it. This can be eliminated by specialization 
+    technique.
+
+  * Allow parsers to have enumerators in more compact form. 
+    Or, we would like to freeze the computation like:
+
+         f <$> x1 <*> ... <*> xn 
+
+    because such data can be shared an memoized. 
+
+    Any good datatype definitions?
+
+
+  * Allow higher-order functions, assuming that we rarely use deterministic 
+    function values, is it possible to include higher-order functions in the 
+    language, with some appropriate type system. 
+      
+    For example, prohibiting partial-applications and lambdas are enough?
+
+
+  * Investigate current type system is OK or not.
+    Currently, we have the following four types:
+
+      * Input represents an input of pretty-printer. 
+        They can be pattern matched, but not
+        any argument of this type of a function must be variable.
+
+      * Doc represents the "smart datatype" used in Wadler's ppr library.
+        They cannot be pattern matched. 
+
+      * Context represents the contextual information.
+        They cannot be pattern matched, and more over
+        any argument of this type of a function must be variable or 
+        a constant. 
+
+      * Constant represents a syntactic constant in expressions. 
+        like "string", 123, L, [1].
+    
+    Is above enough? For example, currently we prohibits pattern matching for 
+    contextual information, because it requires subtyping. Is it really OK?

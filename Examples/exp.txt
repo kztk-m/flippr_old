@@ -15,6 +15,6 @@ ppr' i d (Div   x y) = ifParens (i >= 2) ( group (ppr 1 L x <> line0 <> text "/"
 ppr' i d (IfZ x y z) = ifParens (d == L) $ group $ 
                                               text "if" <> whites <> ppr 0 R x <> whites <> text "then" <>
                                                 nest 4 (line <> ppr 0 R y) <> 
-                                              line <> text "nest" <> 
+                                              line <> text "else" <> 
                                                 nest 4 (line <> ppr 0 R z)
 

@@ -13,6 +13,9 @@ Parser.hs : Parser.y
 Lexer.hs : Lexer.x 
 	alex -g Lexer.x 
 
+Memo.html : Memo
+	pandoc -s Memo > Memo.html 
+
 clean:
 	rm -f *.hi
 	rm -f *.o 
@@ -20,3 +23,4 @@ clean:
 	rm -f $(TARGET)
 	rm -f Lexer.hs
 	rm -f Parser.hs 
+	rm -f Memo.html

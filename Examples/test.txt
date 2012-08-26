@@ -1,3 +1,3 @@
 ppr x = ppr' x <+ text "(" <> whites <> ppr x <> whites <> text ")";
-ppr' L       = text "Leaf";
-ppr' (N x y) = group ( text "(" <> whites <> ppr x <> line <> ppr y <> text ")" ) 
+ppr' Lf       = text "Leaf";
+ppr' (Nd x y) = group ( text "(" <> whites <> ppr x <> line <> ppr y <> text ")" ) 

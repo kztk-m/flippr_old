@@ -27,9 +27,7 @@ data Pat a = PVar a Name
            | PCon a Name [Pat a] 
            deriving (Show, Functor, Foldable, Traversable) 
 
--- TODO :: Consider the case when an input contain a string, integer or other values ... 
--- TODO :: Allow: text s, even though it currently brings ambiguous grammar 
--- TODO :: ... 
+-- TODO :: Consider the case when an input contain a string, integer or other values ...-- TODO :: ... 
 
 data Exp a = EVar   a Name [Exp a] -- [Exp] must be of the form of [EVar _ []] or [] 
            | ECon   a Name [Exp a]   -- Must be eliminated by desugaring 

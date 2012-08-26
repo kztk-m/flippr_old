@@ -35,10 +35,11 @@ main = do { args <- getArgs
           ; let code = r ++ ";\n" ++ predefinedFunctions 
           ; let program = parseProg code
           ; let tys  = typing program
+          ; let coreProgram = fst $ desugar (forgetLayout program, tys)
           ; trace (pretty 80 $ 
                 foldDoc (</>) $ map (text . show) tys) (return ())
-          ; putStrLn $ 
-                codeGenPpr $ fst $ desugar (forgetLayout program,tys)
-          -- ; putStrLn $ "import Examples.Defs\n"
-          --              ++ (codeGen program (invert program))
+          -- ; putStrLn $ 
+          --       codeGenPpr $ fst $ desugar (forgetLayout program,tys)
+          ; putStrLn $ "import Examples.Defs\n"
+                        ++ (codeGen program (invert coreProgram))
           }

@@ -20,7 +20,7 @@ codeGen ppr parser =
                    "import Data.Dynamic",
                    "import Data.Maybe (fromJust)", 
                    "",
-                   "import WadlerPpr", 
+                   "import WadlerPpr hiding (parens, brackets)", 
                    "import TDParser hiding (text)", 
                    "import qualified TDParser as T (text)", 
                    "",
@@ -62,7 +62,7 @@ codeGenPpr prog =
       parensWhen b d = if b then parens d else d 
 
       asBin op [x1,x2] = 
-          pprExp precApp x1 <+> text op <+> pprExp precApp x2 
+          parens $ pprExp precApp x1 <+> text op <+> pprExp precApp x2 
 
       pprExp i (EVar _ f [])   = text (show f) 
       pprExp i (EVar _ f xs)   = group $ parensWhen (i >= precApp) $ text (show f) <+> foldDoc (<+>) (map (pprExp precApp) xs)
