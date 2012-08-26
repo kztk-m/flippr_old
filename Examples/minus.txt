@@ -10,7 +10,7 @@
 -- ppr n x = if n < 0 then ... else ... 
 --
 
-main x = ppr 0 x;
+pprMain x = ppr 0 x;
 ppr  i x = parenses (ppr' i x);
 ppr' i One         = text "1" ;
 ppr' i Zero        = text "0" ;
@@ -19,7 +19,7 @@ ppr' i (Div   x y) = ifParens (i >= 2) ( group (ppr 1 x <> line0 <> text "/" <> 
 
 parens d = text "(" <> whites <> d <> whites <> text ")" ;
 parenses d = d <+ parens (parenses d) ;
-ifParens b x = if b then x else parens x 
+ifParens b x = if b then parens x else x;
 
 
 

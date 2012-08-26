@@ -121,7 +121,7 @@ forgetLayout prog = map forgetD prog
 
 pprProg ds = foldDoc (\x y -> x <> text "\n\n" <> y) (map pprD ds) 
 pprD (Decl _ f ps e) = 
-    group (text (show f) <+> foldDoc (</>) (map pprPat ps) <+> text "=") <>
+    group (text (show f) <+> foldDoc (<+>) (map pprPat ps) <+> text "=") <>
           nest 4 (line <> pprExp 0 e)
 
 precAlt = 5

@@ -1,12 +1,11 @@
 -- data E = One | Zero | Minus E E | Div E E | IfZ E E E 
 
-main x = ppr 0 R x  ;
+pprMain x = ppr 0 R x  ;
 
 -- FIXME: We have to provide some syntax sugars to make the following program simple. 
 parens d = text "(" <> whites <> d <> whites <> text ")" ;
 parenses d = d <+ parens (parenses d) ;
-ifParens b x = if b then x else parens x ;
-
+ifParens b x = if b then parens x else x;
 
 ppr i d x = parenses (ppr' i d x);
 ppr' i d One         = text "1" ;

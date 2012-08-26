@@ -8,11 +8,14 @@ import System.Exit
 
 import Control.Monad 
 
+import Debug.Trace 
+
 import Parser
 import CodeGen.Haskell
 import Inverter
 import Typing 
 import Desugar 
+
 
 predefinedFunctions = 
     "whites  = text \"\" <+ whites1;\n" ++
@@ -32,8 +35,8 @@ main = do { args <- getArgs
           ; let code = r ++ ";\n" ++ predefinedFunctions 
           ; let program = parseProg code
           ; let tys  = typing program
-          ; putStrLn $ pretty 80 $ 
-                foldDoc (</>) $ map (text . show) tys
+          ; trace (pretty 80 $ 
+                foldDoc (</>) $ map (text . show) tys) (return ())
           ; putStrLn $ 
                 codeGenPpr $ fst $ desugar (forgetLayout program,tys)
           -- ; putStrLn $ "import Examples.Defs\n"
