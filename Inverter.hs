@@ -24,11 +24,13 @@ data FExp = FIgnore         -- \_ -> []
           | FAppend         -- (++)
           | FAssignS Name   -- FAssignS x  = \s  -> [(x,s)]
           | FAssignF [Name] -- FAssignF ns = \vs -> zip ns vs
-          | FReconst [PPat]  -- \env -> ps [ env ] 
+          | FReconst [PPat] -- \env -> ps [ env ] 
+          | FBij     Name   -- bijection application 
 
 data PPat = PPVar Name
           | PPCon Name [PPat]
-
+          | PPPlaceHolder -- PlaceHolder of "position information"
+            deriving Show 
 
 invert :: Prog a -> (Name, ParseProg)
 invert prog_ = (main, map inv functions)
@@ -43,6 +45,7 @@ invert prog_ = (main, map inv functions)
 
       p2p (PVar _ x)    = PPVar x 
       p2p (PCon _ c ps) = PPCon c (map p2p ps)
+      p2p (PWild _)     = PPPlaceHolder 
 
       inv f = 
           ParseDecl f $ 
@@ -55,6 +58,10 @@ invert prog_ = (main, map inv functions)
       invE (ESeq _ e1 e2) = 
           ParseFmap FAppend [invE e1,invE e2]
       invE (EText _ (EString _ s))     = ParseFmap FIgnore [ParseText s]
-      invE (EReify _ e1 (EVar _ n [])) = ParseFmap (FAssignS n) [ParsedString $ invE e1]
+      invE (EReify _ e1 e2) = f e2 
+          where f (EVar _ n []) = ParseFmap (FAssignS n) [ParsedString $ invE e1]
+                f (EBij _ n  e) = ParseFmap (FBij n)     [f e]
       invE (EAltL _ e1 e2)       = ParseAlt (invE e1) (invE e2)
       invE (ECharOf _ n) = ParseFmap FIgnore [ParseCharOf n]
+
+      invE e = error $ show $ pprExp 0 e 

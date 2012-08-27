@@ -1,0 +1,13 @@
+pprMain x = whites <> ppr 0 R x <> whites;
+
+ppr i d x = manyParens (ppr' i d x);
+ppr' i d (ExVar _ x) = reify alphabets x;
+ppr' i d (ExInt _ x) = reify numbers (bij a2i x);
+ppr' i d (ExLet _ x e1 e2) = parensIf (d == L) $ 
+    group $ text "let" <>+ reify alphabets x <>* text "=" <>* ppr 0 R e1 <>
+            line <> text "in" <>+ nest 3 (ppr 0 R e2);
+ppr' i d (ExSub _ e1 e2) = parensIf (i >= 1) $ 
+    group $ ppr 0 L e1 <> line0 <> text "-" <> whites1' <> ppr 1 R e2;
+
+
+parensIf b d = if b then parens d else d ;

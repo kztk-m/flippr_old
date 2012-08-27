@@ -149,6 +149,8 @@ superCompile (prog, sign) =
             alphaRenameIP (PCon a c ps) =
                 do { (ps',envs') <- fmap unzip $ mapM alphaRenameIP ps 
                    ; return $ (PCon a c ps', concat envs') }
+            alphaRenameIP (PWild a) =
+                return (PWild a, []) 
 
 --      driveD :: [TV (IDed a)] -> [Name] -> Name -> Decl (IDed a) 
 --                -> State (Int, M.Map (Int,EncodedEnv (IDed a)) Name, [(Decl (IDed a), (Name,[Type],Type))]) ()

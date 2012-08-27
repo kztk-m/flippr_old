@@ -115,14 +115,15 @@ type ParseFunc m k a
 
 
 data Parser (m :: * -> *) k a where 
-    ParseEmpty  :: Parser m k a 
-    ParsePure   :: a -> Parser m k a 
-    ParseCharOf :: (Char -> Bool) -> Parser m k Char 
-    ParseText   :: String -> Parser m k String 
-    ParseAlt    :: Parser m k a -> Parser m k a -> Parser m k a 
-    ParseSeq    :: Parser m k (a->b) -> Parser m k a -> Parser m k b 
-    ParseMemo   :: Typeable a => Key -> Parser m k a -> Parser m k a 
-    ParseParsed :: Parser m k a      -> Parser m k String 
+    ParseEmpty    :: Parser m k a 
+    ParsePure     :: a -> Parser m k a 
+    ParseCharOf   :: (Char -> Bool) -> Parser m k Char 
+    ParseText     :: String -> Parser m k String 
+    ParseAlt      :: Parser m k a -> Parser m k a -> Parser m k a 
+    ParseSeq      :: Parser m k (a->b) -> Parser m k a -> Parser m k b 
+    ParseMemo     :: Typeable a => Key -> Parser m k a -> Parser m k a 
+    ParseParsed   :: Parser m k a      -> Parser m k String 
+    ParsePosition :: Parser m k (Int,Int,Int)
 
 instance Functor (Parser m k) where 
     fmap f x = ParseSeq (ParsePure f) x 
@@ -146,6 +147,9 @@ charOf :: (Char -> Bool) -> Parser m k Char
 charOf = ParseCharOf 
 
 parsedString = ParseParsed 
+
+currentPosition :: Parser m k (Int,Int,Int)
+currentPosition = ParsePosition
 
 -------------------------------
 emptyCuts = S.empty 
@@ -283,7 +287,8 @@ parse f (ParseParsed p) context ib =
     where
       h (Tag p ib s _) = Tag p ib s (return s)
 
-
+parse f (ParsePosition) context ib =
+    return ( emptyCuts, singletonE ib "" (position ib, lineCount ib, columnCount ib) )
 
 
 -- eos :: Parser m k () 

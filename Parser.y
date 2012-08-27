@@ -32,6 +32,8 @@ import Syntax
     ":"      { Sym _ ":"  }
     ","      { Sym _ ","  }
     "$"      { Sym _ "$"  }
+
+    "bij"    { Key _ "bij" }
     "if"     { Key _ "if" }
     "then"   { Key _ "then" }
     "else"   { Key _ "else" }
@@ -46,6 +48,8 @@ import Syntax
     "&&"     { Sym _ "&&" }
     "||"     { Sym _ "||" }
     "not"    { Ident _ "not" }
+
+    "_"      { Wild _ }
 
     ident    { Ident  _ _ } 
     cident   { CIdent _ _ }
@@ -65,6 +69,7 @@ Decl : ident ZPats "=" Exp { Decl (mTE $1 $4) (Name $ str $1) $2 $4 }
 
 Pat : ident               { PVar (mTT $1 $1) (Name $ str $1) } 
     | cident              { PCon (mTT $1 $1) (Name $ str $1) [] }
+    | "_"                 { PWild (p $1) }
     | "(" cident Pats ")" { PCon (mTT $1 $4) (Name $ str $2) $3 }
     | "(" LPat ")"        { $2 }
     | "(" CPats ")"       { case $2 of 
@@ -94,7 +99,8 @@ Exp : ident ZAtoms "$" Exp            { EVar (mTE $1 $4) (Name (str $1)) ($2++[$
     | "group" "$"  Exp                { EGroup (mTE $1 $3) $3 }
     | "reify" Atom "$" Exp            { EReify (mTE $1 $4) $2 $4 }
     | "not" "$" Exp                   { EPrim (mTE $1 $3) (Name "not") [$3] }
-    | "if" Exp "then" Exp "else" Exp { EIf (mTE $1 $6) $2 $4 $6 }
+    | "if" Exp "then" Exp "else" Exp  { EIf (mTE $1 $6) $2 $4 $6 }
+    | "bij" ident "$" Exp             { EBij (mTE $1 $4) (Name (str $2)) $4 }
     | Cond         { $1 }
 
  
@@ -127,6 +133,7 @@ App : ident  Atoms       { EVar (mTE $1 (last $2)) (Name (str $1)) $2 }
     | "reify" Atom Atom  { EReify (mTE $1 $3) $2 $3 }
     | "not"   Atom       { EPrim (mTE $1 $2) (Name "not") [$2] }
     | "charOf" ident     { ECharOf (mTT $1 $2) (Name $ str $2) }
+    | "bij" ident Atom   { EBij (mTE $1 $3) (Name (str $2)) $3 }
     | Atom               { $1 }
 
 Atom : ident       { EVar (mTT $1 $1) (Name $ str $1) [] }

@@ -16,7 +16,6 @@ import Control.Applicative
 import Composable 
 import WadlerPpr 
 
-data Name = Name String deriving (Eq,Ord,Typeable)
 
 data SourceRange
     = SourceRange 
@@ -26,7 +25,7 @@ data SourceRange
 instance Show SourceRange where
     show (SourceRange (off1,l1,c1) (off2,l2,c2)) 
         | l1 == l2 =
-            "Line: " ++ show l1 ++ "Columns: " ++ show c1 ++ " -- " ++ show c2 
+            "Line: " ++ show l1 ++ " (" ++ show c1 ++ "--" ++ show c2 ++ ")"
         | l1 /= l2 =
             "Lines: " ++ show l1 ++ "(" ++ show c1 ++ ") -- " ++ show l2 ++ "(" ++ show c2 ++ ")"
                           
@@ -34,6 +33,7 @@ instance Show SourceRange where
 mergeRange (SourceRange s1 _) (SourceRange _ e2) = SourceRange s1 e2  
     
 
+newtype Name = Name String deriving (Eq,Ord,Typeable)
           
 instance Show Name where 
     show (Name s) = s 
@@ -42,8 +42,9 @@ type Prog a = [ Decl a ]
 data Decl a = Decl a Name [Pat a] (Exp a) -- Pattern is one or zero 
           deriving (Show, Functor, Foldable, Traversable)
 
-data Pat a = PVar a Name 
-           | PCon a Name [Pat a] 
+data Pat a = PVar  a Name 
+           | PCon  a Name [Pat a] 
+           | PWild a 
            deriving (Show, Functor, Foldable, Traversable) 
 
 -- TODO :: Consider the case when an input contain a string, integer or other values ...-- TODO :: ... 
@@ -66,6 +67,7 @@ data Exp a
     | EReify a (Exp a) (Exp a)    -- reify d x 
     | ECharOf a Name      -- Name is a function defined in somewhere, 
                           -- and is not considred as a free variable 
+    | EBij a Name (Exp a) -- Bijection. Similarity, Name is not considered as a free variable.
     | EInt   a Int        -- For ENest 
     | EString a String    -- For EText 
       deriving (Show, Functor, Foldable, Traversable, Eq, Ord) 
@@ -84,6 +86,7 @@ instance Composable (Exp a) where
     compos f (EAltL a e1 e2)  = EAltL a <$> f e1 <*> f e2 
     compos f (EReify a e1 e2) = EReify a <$> f e1 <*> f e2 
     compos f (ECharOf a n)    = pure $ ECharOf a n 
+    compos f (EBij a n e)     = EBij a n <$> f e
     compos f (EInt a i)       = pure $ EInt a i 
     compos f (EString a s)    = pure $ EString a s 
  
@@ -100,11 +103,14 @@ info (ENest a _ _)  = a
 info (EText a _)    = a
 info (EAltL a _ _)  = a
 info (EReify a _ _) = a
+info (ECharOf a _)  = a
+info (EBij a _ _)   = a 
 info (EInt a _)     = a
 info (EString a _)  = a
 
 infoP (PVar a _)   = a
 infoP (PCon a _ _) = a 
+infoP (PWild a)    = a 
 
 infoD (Decl a _ _ _) = a 
 
@@ -115,8 +121,9 @@ funcs decls = S.toList $ S.fromList $ concatMap funcsD decls
       funcsD d@(Decl _ f ps e) = f:freeVarsRHS d
 
 freeVarsP :: Pat a -> [Name]
-freeVarsP (PVar _  x) = [x]
+freeVarsP (PVar _  x)   = [x]
 freeVarsP (PCon _ _ ps) = concatMap freeVarsP ps 
+freeVarsP _             = []
 
 freeVarsRHS :: Decl a -> [Name]
 freeVarsRHS (Decl _ f ps e) = S.toList $ S.fromList $
@@ -174,6 +181,7 @@ precSeq = 6
 precApp = 9      
 
 pprPat (PVar _ x) = text (show x)
+pprPat (PWild _)  = text "_"
 pprPat (PCon _ (Name "Cons") [x,y]) = parens (pprPat x <> text ":" <> pprPat y)
 pprPat (PCon _ (Name "Nil")  [])    = text "[]"
 pprPat (PCon _ c ps)         = parens (text (show c) <+> 
@@ -181,8 +189,8 @@ pprPat (PCon _ c ps)         = parens (text (show c) <+>
 
 parensWhen b d = if b then parens d else d 
                  
-asBin op [x1,x2] = 
-    pprExp precApp x1 <+> text op <+> pprExp precApp x2 
+asBin i op [x1,x2] = 
+    parensWhen (i >= precAlt) $ pprExp precApp x1 <+> text op <+> pprExp precApp x2 
 
 pprExp i (EVar _ f [])   = text (show f) 
 pprExp i (EVar _ f xs)   = group $ parensWhen (i >= precApp) $ text (show f) <+> foldDoc (<+>) (map (pprExp precApp) xs)
@@ -195,12 +203,12 @@ pprExp i (EIf _ e1 e2 e3)= group $ text "if" <+> pprExp 0 e1 <+> text "then"
 pprExp i (EPrim _ f [])   = text (show f) 
 pprExp i (EPrim _ (Name f) xs)   = 
           case f of 
-            "==" -> asBin "==" xs 
-            "/=" -> asBin "==" xs 
-            "<=" -> asBin "<=" xs 
-            ">=" -> asBin ">=" xs
-            "<"  -> asBin "<" xs 
-            ">"  -> asBin ">" xs 
+            "==" -> asBin i "==" xs 
+            "/=" -> asBin i "==" xs 
+            "<=" -> asBin i "<=" xs 
+            ">=" -> asBin i ">=" xs
+            "<"  -> asBin i "<" xs 
+            ">"  -> asBin i ">" xs 
             _ ->
                 group $ parensWhen (i >= precApp) $ text f <+> foldDoc (<+>) (map (pprExp precApp) xs)
 pprExp i (ESeq _ e1 e2)  = group $ parensWhen (i >= precSeq) $ 
@@ -218,6 +226,9 @@ pprExp i (EAltL _ e1 e2) = parensWhen (i >= precAlt) $ group $
                                         
 pprExp i (EReify _ e1 e2) = parensWhen (i >= precAlt) $ group $ 
                                  text "reify" <+> pprExp precApp e1 </> nest 2 (pprExp precApp e2)
+
+pprExp i (EBij _ n e)     = parensWhen (i >= precApp) $ 
+                              text "bij" <+> text (show n) <+> pprExp precApp e
 
 pprExp i (ECharOf _ n)    = parensWhen (i >= precApp) $ 
                                  text "charOf" <+> text (show n) 

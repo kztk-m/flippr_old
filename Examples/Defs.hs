@@ -4,9 +4,19 @@ module Examples.Defs where
 import Data.Typeable 
 import qualified Data.Set as S
 
+import Util
+
 data Bin = Lf | Nd Bin Bin deriving (Show, Typeable, Eq)
 
 
 data Dir = L | R deriving Eq 
-data E = Var String | Minus E E | Div E E | Add E E | IfZ E E E | One | Zero deriving (Show, Typeable, Eq) 
+data E = Int Int | Var String | Minus E E | Div E E | Add E E | IfZ E E E | One | Zero deriving (Show, Typeable, Eq) 
 
+a2i :: Bij Int String 
+a2i = Bij (show :: Int -> String) (read :: String -> Int)
+
+data Ex a = ExVar a String 
+          | ExInt a Int 
+          | ExLet a String (Ex a) (Ex a) 
+          | ExSub a (Ex a) (Ex a)
+            deriving (Show, Typeable, Eq)

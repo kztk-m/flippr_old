@@ -27,9 +27,10 @@ tokens :-
        ":"                   { wrap $ Sym }
        "["                   { wrap $ Sym }
        "]"                   { wrap $ Sym }
+       "bij"                 { wrap $ Key } 
        "if"                  { wrap $ Key }
        "then"                { wrap $ Key }
-       "else"                { wrap $ Key }                                                
+       "else"                { wrap $ Key }                                                    "_"                   { wrap $ \p s -> Wild p }   
        [\=\+\-\*\/\<\>\$\|\&]+ { wrap $ Sym }
        @string               { wrap $ \p s -> String p (read s) } 
        $digit+               { wrap $ \p s -> Number p (read s) } 
@@ -43,6 +44,7 @@ data Token a = Sym a String
              | CIdent a String 
              | String a String 
              | Number a Int 
+             | Wild a 
              | Semi a 
                deriving Show 
 
@@ -53,6 +55,8 @@ infoOf (CIdent a _) = a
 infoOf (String a _) = a 
 infoOf (Number a _) = a 
 infoOf (Semi a)     = a 
+infoOf (Wild a)     = a 
 
-wrap f (AlexPn off l c) s = f (SourceRange (off,l,c) (off + length s, l, c + length s)) s
+wrap f (AlexPn off l c) s
+      = f (SourceRange (off,l,c) (off + length s, l, c + length s)) s
 }

@@ -19,16 +19,27 @@ import Desugar
 import qualified TDParser as P 
 
 predefinedFunctions = 
-    unlines ["whites  = text \"\" <+ whites1;" 
+    unlines ["nil = text \"\";"
+            ,"whites  = nil <+ whites1;" 
             ,"whites1 = white <> whites;"
-            ,"white = text \" \" <+ text \"\\n\" <+ text \"\\r\" <+ text \"\\t\";" 
-            ,"line0 = line <+ text \"\";" 
+            ,"whites1' = whites1 <+ nil;"
+            ,"white = charOf isSpace;" 
+            ,"line0 = line <+ nil;" 
             ,"parens d = text \"(\" <> whites <> d <> whites <> text \")\";"
             ,"manyParens d = d <+ parens (manyParens d);"
             ,"brackets d = text \"[\" <> whites <> d <> whites <> text \"]\";"
             ,"braces d = text \"{\" <> whites <> d <> whites <> text \"}\";"
-            ,"angles d = text \"<\" <> whites <> d <> whites <> text \">\";"]
+            ,"angles d = text \"<\" <> whites <> d <> whites <> text \">\";"
+            ,"numbers   = charOf isNumber <> (nil <+ numbers);"
+            ,"alphabets = charOf isAlpha <> (nil <+ alphabets);"]
 
+
+showType (n,ts,t) =
+    show n ++ " :: " ++ foldr (\x y -> showT x ++ " -> " ++ y) (showT t) ts 
+        where
+          showT (TyInput) = "Input"
+          showT (TyDocument) = "Doc"
+          showT (TyContext)  = "Ctxt"
 
 usage = 
     do progName <- getProgName 
@@ -44,7 +55,7 @@ main = do { args <- getArgs
           ; let tys  = typing program
           ; let coreProgram = fst $ desugar (forgetLayout program, tys)
           ; trace (pretty 80 $ 
-                foldDoc (</>) $ map (text . show) tys) (return ())
+                foldDoc (</>) $ map (text . showType) tys) (return ())
           -- ; trace (codeGenPpr $ coreProgram ) (return ())
           ; putStrLn $ "import Examples.Defs\n"
                         ++ (codeGen program (invert coreProgram))

@@ -1,0 +1,3 @@
+ppr (Int v) = reify numbers (bij a2i v);
+-- numbers = charOf isNumber <> (text "" <+ numbers);
+

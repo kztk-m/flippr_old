@@ -66,6 +66,7 @@ gatherContraint prog = flip evalState 0 $
 
       gatherP (PVar _ x) = do { j <- newTyVar
                               ; return ([], [(x,j)], j) }
+      gatherP (PWild _)  = return ([],[], Ty TyInput) 
       gatherP (PCon _ x ps) = 
           do { -- j <- newTyVar 
              ; cenvs <- mapM gatherP ps 
@@ -123,6 +124,10 @@ gatherContraint prog = flip evalState 0 $
              ; return ( CEq t1 (Ty TyDocument): CEq t2 (Ty TyInput) : c1 ++ c2, 
                         Ty TyDocument ) }
       gatherE fs env (ECharOf _ _) = return ([], Ty TyDocument)
+
+      gatherE fs env (EBij _ n e) = 
+          do { (c,t) <- gatherE fs env e 
+             ; return ( CEq t (Ty TyInput): c, Ty TyInput) }
 
       gatherE fs env (EInt _ i) =
           return ( [], Ty TyConstant ) 

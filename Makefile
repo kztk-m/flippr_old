@@ -5,7 +5,7 @@ TARGET = invppr
 all : $(TARGET)
 
 $(TARGET): Parser.hs Lexer.hs $(SRC)
-	ghc -o $(TARGET) --make Main
+	ghc -o $(TARGET) --make Main +RTS -H 
 
 Parser.hs : Parser.y
 	happy -gca Parser.y

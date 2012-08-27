@@ -1,6 +1,6 @@
 -- data E = One | Zero | Minus E E | Div E E | IfZ E E E 
 
-pprMain x = ppr 0 R x  ;
+pprMain x = whites <> ppr 0 R x <> whites;
 
 parensIf b x = if b then parens x else x;
 

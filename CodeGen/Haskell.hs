@@ -8,6 +8,8 @@ import WadlerPpr
 import Data.List  (elemIndex)
 import Data.Maybe 
 
+import qualified Data.Set as S 
+
 import Inverter 
 
 
@@ -21,100 +23,185 @@ codeGen ppr parser =
                    "import Data.Maybe (fromJust)", 
                    "import Data.Char",
                    "",
-                   "import WadlerPpr hiding (parens, brackets)", 
+                   "import WadlerPpr hiding (parens, brackets, nil)", 
                    "import qualified WadlerPpr as W",
                    "import TDParser hiding (text, charOf, parsedString)", 
                    "import qualified TDParser as T (text, charOf, parsedString)", 
                    "",
-                   "",
-                   "assign :: Typeable a => String -> a -> [(String,Dynamic)]",
-                   "assign  x  s  = [(x,toDyn s)]",
-                   "",
-                   "assignS :: [String] -> [Dynamic] -> [(String,Dynamic)]",
-                   "assignS xs ts = zip xs ts",
-                   "",
-                   "ignore _ = []",
-                   "",
-                   "resolve env x = fromJust $ fromDynamic $ fromJust $ lookup x env",
-                   "", 
-                   "charOf f = text $ (:[]) $ head $ filter f [ minBound :: Char .. minBound :: Char ]",
-                   "",
-                   "reify _ x = text x",
-                   "",
-                   "infixr 5 <+",
-                   "x <+ y = x"]
+                   "import Util (charOf, reify, (<+),bij)",
+                   "import qualified Util as U"]
 
     
 
 codeGenPpr :: Prog a -> String 
 codeGenPpr prog = 
-    pretty 80 $ ppr prog 
-    where
-      ppr ds = foldDoc (\x y -> x <> text "\n\n" <> y) (map pprD ds) 
-      pprD (Decl _ f ps e) = 
-          group (text (show f) <> nest 4 (line <> foldDoc (</>) (map pprPat ps) <+> text "=")) <>
-            nest 4 (line <> pprExp 0 e)
+    pretty 80 $ pprProg prog 
+    -- where
+    --   ppr ds = foldDoc (\x y -> x <> text "\n\n" <> y) (map pprD ds) 
+      -- pprD (Decl _ f ps e) = 
+      --     group (text (show f) <> nest 4 (line <> foldDoc (</>) (map pprPat ps) <+> text "=")) <>
+      --       nest 4 (line <> pprExp 0 e)
 
-      precAlt = 5
-      precSeq = 6 
-      precApp = 9      
+      -- precAlt = 5
+      -- precSeq = 6 
+      -- precApp = 9      
 
-      pprPat (PVar _ x) = text (show x)
-      pprPat (PCon _ (Name "Cons") [x,y]) = parens (pprPat x <> text ":" <> pprPat y)
-      pprPat (PCon _ (Name "Nil")  [])    = text "[]"
-      pprPat (PCon _ c ps)         = parens (text (show c) <+> 
-                                                foldDoc (<+>) (map pprPat ps))
+      -- pprPat (PVar _ x) = text (show x)
+      -- pprPat (PCon _ (Name "Cons") [x,y]) = parens (pprPat x <> text ":" <> pprPat y)
+      -- pprPat (PCon _ (Name "Nil")  [])    = text "[]"
+      -- pprPat (PCon _ c ps)         = parens (text (show c) <+> 
+      --                                           foldDoc (<+>) (map pprPat ps))
 
-      parensWhen b d = if b then parens d else d 
+      -- parensWhen b d = if b then parens d else d 
 
-      asBin op [x1,x2] = 
-          parens $ pprExp precApp x1 <+> text op <+> pprExp precApp x2 
+      -- asBin op [x1,x2] = 
+      --     parens $ pprExp precApp x1 <+> text op <+> pprExp precApp x2 
 
-      pprExp i (EVar _ f [])   = text (show f) 
-      pprExp i (EVar _ f xs)   = group $ parensWhen (i >= precApp) $ text (show f) <+> foldDoc (<+>) (map (pprExp precApp) xs)
-      pprExp i (ECon _ c [])   = text (show c) 
-      pprExp i (ECon _ c xs)   = group $ parensWhen (i >= precApp) $ text (show c) <+> foldDoc (<+>) (map (pprExp precApp) xs)
-      pprExp i (EIf _ e1 e2 e3)= group $ text "if" <+> pprExp 0 e1 <+> text "then" 
-                                        <> nest 4 (line <> pprExp 1 e2)
-                                        <> line <> text "else" 
-                                        <> nest 4 (line <> pprExp 0 e3)
-      pprExp i (EPrim _ f [])   = text (show f) 
-      pprExp i (EPrim _ (Name f) xs)   = 
-          case f of 
-            "==" -> asBin "==" xs 
-            "/=" -> asBin "==" xs 
-            "<=" -> asBin "<=" xs 
-            ">=" -> asBin ">=" xs
-            "<"  -> asBin "<" xs 
-            ">"  -> asBin ">" xs 
-            _ ->
-                group $ parensWhen (i >= precApp) $ text f <+> foldDoc (<+>) (map (pprExp precApp) xs)
-      pprExp i (ESeq _ e1 e2)  = group $ parensWhen (i >= precSeq) $ 
-                                  pprExp (precSeq-1) e1 </> text "<>" <+> nest 3 (pprExp (precSeq-1) e2)
-      pprExp i (ELine _)       = text "line"
-      pprExp i (EGroup _ e)    = parensWhen (i >= precApp) $ group $ 
-                                text "group" </> nest 2 (pprExp precApp e)
-      pprExp i (ENest _ e1 e2) = parensWhen (i >= precApp) $ 
-                                 group (text "nest" <+> pprExp precApp e1 </> nest 2 (pprExp precApp e2))
+      -- pprExp i (EVar _ f [])   = text (show f) 
+      -- pprExp i (EVar _ f xs)   = group $ parensWhen (i >= precApp) $ text (show f) <+> foldDoc (<+>) (map (pprExp precApp) xs)
+      -- pprExp i (ECon _ c [])   = text (show c) 
+      -- pprExp i (ECon _ c xs)   = group $ parensWhen (i >= precApp) $ text (show c) <+> foldDoc (<+>) (map (pprExp precApp) xs)
+      -- pprExp i (EIf _ e1 e2 e3)= group $ text "if" <+> pprExp 0 e1 <+> text "then" 
+      --                                   <> nest 4 (line <> pprExp 1 e2)
+      --                                   <> line <> text "else" 
+      --                                   <> nest 4 (line <> pprExp 0 e3)
+      -- pprExp i (EPrim _ f [])   = text (show f) 
+      -- pprExp i (EPrim _ (Name f) xs)   = 
+      --     case f of 
+      --       "==" -> asBin "==" xs 
+      --       "/=" -> asBin "==" xs 
+      --       "<=" -> asBin "<=" xs 
+      --       ">=" -> asBin ">=" xs
+      --       "<"  -> asBin "<" xs 
+      --       ">"  -> asBin ">" xs 
+      --       _ ->
+      --           group $ parensWhen (i >= precApp) $ text f <+> foldDoc (<+>) (map (pprExp precApp) xs)
+      -- pprExp i (ESeq _ e1 e2)  = group $ parensWhen (i >= precSeq) $ 
+      --                             pprExp (precSeq-1) e1 </> text "<>" <+> nest 3 (pprExp (precSeq-1) e2)
+      -- pprExp i (ELine _)       = text "line"
+      -- pprExp i (EGroup _ e)    = parensWhen (i >= precApp) $ group $ 
+      --                           text "group" </> nest 2 (pprExp precApp e)
+      -- pprExp i (ENest _ e1 e2) = parensWhen (i >= precApp) $ 
+      --                            group (text "nest" <+> pprExp precApp e1 </> nest 2 (pprExp precApp e2))
 
-      pprExp i (EText _ e)     = parensWhen (i >= precApp) $ 
-                                 text "text" <+> pprExp precApp e
-      pprExp i (EAltL _ e1 e2) = parensWhen (i >= precAlt) $ group $ 
-                                 pprExp (precAlt-1) e1 </> text "<+" </> pprExp (precAlt-1) e2 
+      -- pprExp i (EText _ e)     = parensWhen (i >= precApp) $ 
+      --                            text "text" <+> pprExp precApp e
+      -- pprExp i (EAltL _ e1 e2) = parensWhen (i >= precAlt) $ group $ 
+      --                            pprExp (precAlt-1) e1 </> text "<+" </> pprExp (precAlt-1) e2 
                                         
-      pprExp i (EReify _ e1 e2) = parensWhen (i >= precAlt) $ group $ 
-                                 text "reify" <+> pprExp precApp e1 </> nest 2 (pprExp precApp e2)
+      -- pprExp i (EReify _ e1 e2) = parensWhen (i >= precAlt) $ group $ 
+      --                            text "reify" <+> pprExp precApp e1 </> nest 2 (pprExp precApp e2)
 
-      pprExp i (ECharOf _ n)    = parensWhen (i >= precApp) $ 
-                                    text "charOf" <+> text (show n) 
+      -- pprExp i (ECharOf _ n)    = parensWhen (i >= precApp) $ 
+      --                               text "charOf" <+> text (show n) 
 
-      pprExp i (EInt _ j)       = text (show j)
-      pprExp i (EString _ s)    = text (show s)
+      -- pprExp i (EInt _ j)       = text (show j)
+      -- pprExp i (EString _ s)    = text (show s)
 
+-- More "sophisticated approach"
+codeGenParse :: (Name,ParseProg) -> String
+codeGenParse (mainFunc, prog) =
+    pretty 80 mainCode ++ "\n\n"++ (pretty 80 $ ppr prog)
+    where
+      functions = [ f | ParseDecl f _ <- prog ]
+      n2i f = fromJust $ elemIndex f functions 
+
+      encName f = text ("p_" ++ show f)
+
+      doesContainPH (PPPlaceHolder) = True
+      doesContainPH (PPVar _)       = False
+      doesContainPH (PPCon _ ps)    = any doesContainPH ps
+
+      mainCode = 
+          text ("parse_" ++ show mainFunc) <+> text "str" <+> text "=" 
+               <> nest 4 (line <> text "runParser " <> encName mainFunc <> text " str")
+
+      ppr ds = foldDoc (\x y -> x <> text "\n\n" <> y) (map pprD ds)
+
+      pprD (ParseDecl f p) = 
+          encName f <> nest 2 (line <> text "=" <+> text "memoize" <+> text (show $ n2i f) <+> text "$") <>
+              nest 4 (line <> pprP p)
+          
+      freeVars = S.toList . S.fromList . go 
+          where
+            go (ParseFmap f p)  = goF f ++ concatMap go p
+            go (ParseAlt p1 p2) = go p1 ++ go p2 
+            go (ParsedString p) = go p -- this must result in empty list 
+            go _                = []
+            goF (FAssignS n)  = [n]
+            goF (FAssignF ns) = ns
+            goF (FReconst ps) = []  -- this code is not reachable 
+            goF _             = []
+            
+            
+      pprP (ParseEmpty)     = text "empty"
+      pprP (ParseText s)    = text $ "T.text " ++ (show s) 
+      pprP (ParseCharOf n) =
+          text "T.charOf" <+> text (show n) 
+      pprP (ParsedString p) =
+          text "T.parsedString" <+> pprP p
+      pprP (ParseNTerm f)   = encName f 
+      pprP (ParseAlt p1 p2) = group (pprP p1 </> text "<|>" </> pprP p2)
+      pprP (ParseFmap f ps) = pprF f ps 
+
+      pprP1 p@(ParseAlt p1 p2) = parens $ pprP p 
+      pprP1 p                  = pprP p 
+
+      tuple [p] = p 
+      tuple ps  = parens $ foldDoc com ps 
+          where
+            com x y = x <> text "," <> y 
+
+      tupleName ns = tuple $ map pprName ns 
+
+      pprName = text . show 
+
+      snub = S.toList . S.fromList 
+
+      pprF FAppend [p1,p2] = group $ 
+          parens $ parens (text "\\" <> tupleName (freeVars p1)
+                              <+> tupleName (freeVars p2) <+> text "->" 
+                            <> tupleName (snub $ freeVars p1 ++ freeVars p2)) <+> text "<$>"
+                   <> nest 4 (line <> pprP1 p1 <+> text "<*>" <+> pprP1 p2)
+      pprF FIgnore [p] = group $ parens $ 
+                text "U.ignoreU" <+> text "<$>" <> nest 4 (line <> pprP1 p)
+      pprF (FAssignS n)  [p] = parens $ pprP p 
+      pprF (FAssignF ns) [p] = parens $ pprP p 
+      pprF (FBij f) [p] = group $ parens $ 
+          let fvs = freeVars p 
+          in case fvs of 
+               [v] -> 
+                   text "U.inv" <+> pprName f <+> text "<$>" <> nest 4 (line <> pprP1 p)
+               _ -> 
+                   parens (text "\\" <> tupleName fvs <+> text "->" <>
+                          tuple (map (\x -> text "U.inv" <+> pprName f <+> pprName x) fvs)) <+> text "<$>" 
+                   <> nest 4 (line <> pprP1 p)
+      pprF (FReconst ps) [p]
+          | any doesContainPH ps =
+              parens (text "\\" <> sp <+> tupleName (freeVars p) <+> ep <+> text "->"
+                     <> nest 4 (line <> tuple (map pprReconst ps))) <+> text "<$>"
+              <> nest 4 ( line <> text "currentPosition" <+> 
+                          line <> text "<*>" <+> pprP1 p <+>
+                          line <> text "<*> currentPosition")
+          | otherwise =
+              parens (text "\\" <> tupleName (freeVars p) <+> text "->" 
+                      <> nest 4 (line <> tuple (map pprReconst ps))) <+> text "<$>"
+              <> nest 4 (line <> pprP1 p)
+
+      sp = text "__startPos"
+      ep = text "__endPos" 
+
+      pprReconst p = conv p 
+          where
+            conv (PPVar x) = pprName x 
+            conv (PPPlaceHolder) = parens $ sp <> text "," <> ep 
+            conv (PPCon c []) = text (show c)
+            conv (PPCon c ps) = parens $ text (show c) <+> (foldDoc (<+>) $ map conv ps)
       
+          
 
-codeGenParse :: (Name, ParseProg) -> String 
-codeGenParse (mainFunc,prog) = 
+codeGenParse' :: (Name, ParseProg) -> String 
+codeGenParse' (mainFunc,prog) = 
     pretty 80 mainCode ++ "\n\n"++ (pretty 80 $ ppr prog)
     where
       functions = [ f | ParseDecl f _ <- prog ]
@@ -128,6 +215,10 @@ codeGenParse (mainFunc,prog) =
 
       encName f = text ("p_" ++ show f)
 
+      doesContainPH (PPPlaceHolder) = True
+      doesContainPH (PPVar _)       = False
+      doesContainPH (PPCon _ ps)    = any doesContainPH ps
+
       ppr ds = foldDoc (\x y -> x <> text "\n\n" <> y) (map pprD ds)
       pprD (ParseDecl f p) = 
           encName f <+> text "::" <+> text "Parser m Int [Dynamic]" </>
@@ -139,6 +230,16 @@ codeGenParse (mainFunc,prog) =
       pprP (ParseNTerm f)   = encName f 
 
       pprP (ParseAlt p1 p2) = group (pprP p1 </> text "<|>" </> pprP p2)
+
+      pprP (ParseFmap f@(FReconst ps) p) 
+          | any doesContainPH ps = 
+              parens $ group $
+                group( text "(\\startPos e endPos -> " <>
+                         nest 4 (line <> pprF f <+> text "e)" )) <+> 
+                  text "<$>" <> 
+                     nest 4 ( line <> text "currentPosition" <+> 
+                              line <> text "<*>" <+> nest 4 (group $ parens $ text "id <$>" <+> pprSeq p) <+>
+                              line <> text "<*> currentPosition")
       pprP (ParseFmap f p ) =
           parens $ group (pprF f <+> text "<$>" <> nest 4 (line <> pprSeq p))
       pprP (ParseCharOf n) =
@@ -153,19 +254,24 @@ codeGenParse (mainFunc,prog) =
       pprSeq [x]   = pprP1 x 
       pprSeq (x:y) = group $ pprP1 x </> text "<*>" <+> nest 4 (pprSeq y)
 
-      pprF (FAppend)     = text "(++)"
-      pprF (FAssignS x)  = text "assign"  <+> quotes (text (show x))
-      pprF (FAssignF xs) = text "assignS" <+> brackets (foldDoc withComma $ map (quotes . text . show) xs)
 
-      pprF (FIgnore)     = text "ignore" 
+      pprF (FBij n)      = text "U.invMap" <+> text (show n)
+      pprF (FAppend)     = text "(++)"
+      pprF (FAssignS x)  = text "U.assign"  <+> quotes (text (show x))
+      pprF (FAssignF xs) = text "U.assignS" <+> brackets (foldDoc withComma $ map (quotes . text . show) xs)
+
+      pprF (FIgnore)     = text "U.ignore" 
 
       pprF (FReconst ps) = parens $ group $ text "\\env ->" <> nest 4 (line <> brackets (foldDoc withComma $ map conv ps))
           where
             conv (PPVar x) = parens $ text "fromJust $ lookup " <> quotes (text (show x)) <> text "env"
+            conv (PPPlaceHolder) = text "(startPos,endPos)"
             conv p = text "toDyn" <+> go p
-            go (PPVar x)    = parens $ text "resolve env" <+> (quotes (text (show x)))
+            go (PPVar x)    = parens $ text "U.resolve env" <+> (quotes (text (show x)))
             go (PPCon c []) = text (show c) 
             go (PPCon c ps) = parens $ text (show c) <+> (foldDoc (<+>) $ map go ps)
+            go (PPPlaceHolder) = text "(startPos,endPos)"
+
                            
 
       quotes x = text "\"" <> x <> text "\""

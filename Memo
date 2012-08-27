@@ -7,20 +7,6 @@ You can make an HTML-version of the memo by using the following command.
 
 TODO lists
 ----------
-
-  * Allow invertible functions in the program.
-    For example, if we write bij a2i, it uses bij a2i in ppr 
-    and bij_i a2i in parsing; where users are responsible to the definition of 
-    both direction. An intended use is 
-
-         ppr (Int i) = text (bij a2i i)
-
-    where we assume that bij and bij_i are field names for the following datatype.
-
-         data Bij a b = Bij {bij :: a -> b, bij_i :: b -> a }
-    
-    Any other good notations?    
-
   * Is it possible to write pretty pretter for this system by using 
     this system? 
 
@@ -69,6 +55,39 @@ TODO lists
 
 Done
 ----
+
+  * Allow _ in patten 
+  
+       f (A _ x) = exp 
+     
+    so that source-code location information is inserted to _ position.
+    
+    A position can be represented by two triples.
+       starting position, starting line number, starting column number, 
+       ending   position, ending   line number, ending   column number.
+
+    It is not difficult to extract *current* position, line number and 
+    column number, a possible solution would be writing 
+
+         (\(p1,e,p2) ->    ) <$>
+             extractPos <*> someCode <*> extractPos 
+
+    I am not sure whether this encoding of the information make it difficult 
+    to port the system to other parsers. 
+
+
+  * Allow invertible functions in the program.
+    For example, if we write bij a2i, it uses bij a2i in ppr 
+    and bij_i a2i in parsing; where users are responsible to the definition of 
+    both direction. An intended use is 
+
+         ppr (Int i) = reify numbers (bij a2i i)
+
+    where we assume that bij and bij_i are field names for the following datatype.
+
+         data Bij a b = Bij {bij :: a -> b, bij_i :: b -> a }
+    
+    Any other good notations?    
 
   * Allow parses to return a parsed string in addition to usual parsing 
     results. Note that this parsed string is less likely required compared 

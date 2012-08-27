@@ -1,5 +1,5 @@
 pprMain x = ppr 0 x;
-ppr  i x = parenses (ppr' i x);
+ppr  i x = manyParens (ppr' i x);
 ppr' i One         = text "1" ;
 ppr' i Zero        = text "0" ;
 ppr' i (Var x)     = reify ident x ; 
@@ -9,6 +9,4 @@ ppr' i (Div   x y) = ifParens (i >= 2) ( group (ppr 1 x <> line0 <> text "/" <> 
 ident = charOf isAlpha <> alphaNums ;
 alphaNums = text "" <+ (charOf isAlphaNum <> alphaNums);
 
-parens d = text "(" <> whites <> d <> whites <> text ")" ;
-parenses d = d <+ parens (parenses d) ;
 ifParens b x = if b then parens x else x;
