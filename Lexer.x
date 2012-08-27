@@ -1,5 +1,7 @@
 {
 module Lexer where 
+
+import Syntax
 }
 
 %wrapper "posn"
@@ -44,13 +46,13 @@ data Token a = Sym a String
              | Semi a 
                deriving Show 
 
-positionOf (Sym a _)    = a
-positionOf (Key a _)    = a 
-positionOf (Ident a _)  = a 
-positionOf (CIdent a _) = a 
-positionOf (String a _) = a 
-positionOf (Number a _) = a 
-positionOf (Semi a)     = a 
+infoOf (Sym a _)    = a
+infoOf (Key a _)    = a 
+infoOf (Ident a _)  = a 
+infoOf (CIdent a _) = a 
+infoOf (String a _) = a 
+infoOf (Number a _) = a 
+infoOf (Semi a)     = a 
 
-wrap f (AlexPn off l c) s = f (off,l,c) s
+wrap f (AlexPn off l c) s = f (SourceRange (off,l,c) (off + length s, l, c + length s)) s
 }

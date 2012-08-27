@@ -11,9 +11,28 @@ import Data.Foldable hiding ( concatMap )
 
 import Data.List ( (\\) )
 
+import Control.Applicative 
+
+import Composable 
 import WadlerPpr 
 
 data Name = Name String deriving (Eq,Ord,Typeable)
+
+data SourceRange
+    = SourceRange 
+      (Int,Int,Int) -- Start 
+      (Int,Int,Int) -- End 
+
+instance Show SourceRange where
+    show (SourceRange (off1,l1,c1) (off2,l2,c2)) 
+        | l1 == l2 =
+            "Line: " ++ show l1 ++ "Columns: " ++ show c1 ++ " -- " ++ show c2 
+        | l1 /= l2 =
+            "Lines: " ++ show l1 ++ "(" ++ show c1 ++ ") -- " ++ show l2 ++ "(" ++ show c2 ++ ")"
+                          
+
+mergeRange (SourceRange s1 _) (SourceRange _ e2) = SourceRange s1 e2  
+    
 
           
 instance Show Name where 
@@ -29,20 +48,44 @@ data Pat a = PVar a Name
 
 -- TODO :: Consider the case when an input contain a string, integer or other values ...-- TODO :: ... 
 
-data Exp a = EVar   a Name [Exp a] -- [Exp] must be of the form of [EVar _ []] or [] 
-           | ECon   a Name [Exp a]   -- Must be eliminated by desugaring 
-           | EIf    a (Exp a) (Exp a) (Exp a)  -- Must be eliminated by desugaring 
-           | EPrim  a Name [Exp a] -- Must be eliminated by desugaring 
-           | ESeq   a (Exp a) (Exp a)    -- Wadler's <>
-           | ELine  a           -- Wadler's line
-           | EGroup a (Exp a)        -- Wadler's group 
-           | ENest  a (Exp a) (Exp a)    -- Wadler's nest  -- for simplicity we assume that the first Exp is a literal 
-           | EText  a (Exp a)        -- Wadler's text 
-           | EAltL  a (Exp a) (Exp a)    -- Left-biased choice
-           | EReify a (Exp a) (Exp a)    -- reify d x 
-           | EInt   a Int        -- For ENest 
-           | EString a String    -- For EText 
-             deriving (Show, Functor, Foldable, Traversable, Eq, Ord) 
+data Exp a
+    = EVar   a Name [Exp a]       -- A variable or a function call
+    -- Syntax sugars? for contextual information 
+    | ECon   a Name [Exp a]             
+    | EIf    a (Exp a) (Exp a) (Exp a)  
+    | EPrim  a Name [Exp a]             
+    -- Wadlers's Pritty-Printing Combinators 
+    | ESeq   a (Exp a) (Exp a)    -- Wadler's <>
+    | ELine  a                    -- Wadler's line
+    | EGroup a (Exp a)            -- Wadler's group 
+    | ENest  a (Exp a) (Exp a)    -- Wadler's nest 
+                                  -- The first Exp must be a literal for simplicity
+    | EText  a (Exp a)            -- Wadler's text 
+    -- Our Extension 
+    | EAltL  a (Exp a) (Exp a)    -- Left-biased choice
+    | EReify a (Exp a) (Exp a)    -- reify d x 
+    | ECharOf a Name      -- Name is a function defined in somewhere, 
+                          -- and is not considred as a free variable 
+    | EInt   a Int        -- For ENest 
+    | EString a String    -- For EText 
+      deriving (Show, Functor, Foldable, Traversable, Eq, Ord) 
+
+
+instance Composable (Exp a) where
+    compos f (EVar a n es)    = EVar a n <$> traverse f es 
+    compos f (ECon a n es)    = ECon a n <$> traverse f es 
+    compos f (EIf a e1 e2 e3) = EIf a <$> f e1 <*> f e2 <*> f e3 
+    compos f (EPrim a n es)   = EPrim a n <$> traverse f es 
+    compos f (ESeq a e1 e2)   = ESeq a <$> f e1 <*> f e2
+    compos f (ELine a)        = pure $ ELine a 
+    compos f (EGroup a e1)    = EGroup a <$> f e1 
+    compos f (ENest a e1 e2)  = ENest a <$> f e1 <*> f e2 
+    compos f (EText a e)      = EText a <$> f e 
+    compos f (EAltL a e1 e2)  = EAltL a <$> f e1 <*> f e2 
+    compos f (EReify a e1 e2) = EReify a <$> f e1 <*> f e2 
+    compos f (ECharOf a n)    = pure $ ECharOf a n 
+    compos f (EInt a i)       = pure $ EInt a i 
+    compos f (EString a s)    = pure $ EString a s 
  
 -- Retreive "additional information"
 info :: Exp a -> a 
@@ -82,37 +125,41 @@ freeVarsRHS (Decl _ f ps e) = S.toList $ S.fromList $
 freeVars :: Exp a -> [Name]
 freeVars exp = S.toList $ S.fromList $ f exp
     where
+      f :: Exp a -> [Name]
       f (EVar _ n es) = n:concatMap f es 
-      f (ECon _ _ es) = concatMap f es 
-      f (EIf _ e1 e2 e3) = f e1 ++ f e2 ++ f e3 
-      f (EPrim _ _ es) = concatMap f es 
-      f (ESeq _ e1 e2) = f e1 ++ f e2 
-      f (ELine _)      = []
-      f (EGroup _ e)   = f e 
-      f (ENest _ e1 e2) = f e1 ++ f e2
-      f (EText _ e)     = f e 
-      f (EAltL _ e1 e2) = f e1 ++ f e2 
-      f (EReify _ e1 e2) = f e1 ++ f e2
-      f _            = []
+      f e = composFold f e
+      -- f (ECon _ _ es) = concatMap f es 
+      -- f (EIf _ e1 e2 e3) = f e1 ++ f e2 ++ f e3 
+      -- f (EPrim _ _ es) = concatMap f es 
+      -- f (ESeq _ e1 e2) = f e1 ++ f e2 
+      -- f (ELine _)      = []
+      -- f (EGroup _ e)   = f e 
+      -- f (ENest _ e1 e2) = f e1 ++ f e2
+      -- f (EText _ e)     = f e 
+      -- f (EAltL _ e1 e2) = f e1 ++ f e2 
+      -- f (EReify _ e1 e2) = f e1 ++ f e2
+      -- f _            = []
 
 forgetLayout :: Prog a -> Prog a 
 forgetLayout prog = map forgetD prog 
     where
       forgetD (Decl a f ps e) = Decl a f ps (forgetE e)
 
-      forgetE (EVar a f arg) = EVar  a f (map forgetE arg)
-      forgetE (ECon a f es)  = ECon  a f $ map forgetE es 
-      forgetE (EPrim a f es) = EPrim a f $ map forgetE es 
-      forgetE (EIf a e1 e2 e3) = EIf a (forgetE e1) (forgetE e2) (forgetE e3) 
-      forgetE (ESeq a e1 e2) = ESeq a (forgetE e1) (forgetE e2)
+      forgetE :: Exp a -> Exp a 
       forgetE (ELine a)      = EVar a (Name "whites1") []
       forgetE (EGroup _ e)   = forgetE e 
       forgetE (ENest _ _ e)  = forgetE e 
-      forgetE (EText a e)    = EText a (forgetE e) 
-      forgetE (EReify a e1 e2) = EReify a (forgetE e1) (forgetE e2)
-      forgetE (EAltL  a e1 e2) = EAltL  a (forgetE e1) (forgetE e2)
-      forgetE (EInt a i) = EInt a i 
-      forgetE (EString a s) = EString a s
+      forgetE e              = composOp forgetE e 
+      -- forgetE (EVar a f arg) = EVar  a f (map forgetE arg)
+      -- forgetE (ECon a f es)  = ECon  a f $ map forgetE es 
+      -- forgetE (EPrim a f es) = EPrim a f $ map forgetE es 
+      -- forgetE (EIf a e1 e2 e3) = EIf a (forgetE e1) (forgetE e2) (forgetE e3) 
+      -- forgetE (ESeq a e1 e2) = ESeq a (forgetE e1) (forgetE e2)
+      -- forgetE (EText a e)    = EText a (forgetE e) 
+      -- forgetE (EReify a e1 e2) = EReify a (forgetE e1) (forgetE e2)
+      -- forgetE (EAltL  a e1 e2) = EAltL  a (forgetE e1) (forgetE e2)
+      -- forgetE (EInt a i) = EInt a i 
+      -- forgetE (EString a s) = EString a s
 
                 
 
@@ -171,6 +218,9 @@ pprExp i (EAltL _ e1 e2) = parensWhen (i >= precAlt) $ group $
                                         
 pprExp i (EReify _ e1 e2) = parensWhen (i >= precAlt) $ group $ 
                                  text "reify" <+> pprExp precApp e1 </> nest 2 (pprExp precApp e2)
+
+pprExp i (ECharOf _ n)    = parensWhen (i >= precApp) $ 
+                                 text "charOf" <+> text (show n) 
 
 pprExp i (EInt _ j)       = text (show j)
 pprExp i (EString _ s)    = text (show s)

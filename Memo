@@ -14,49 +14,6 @@ TODO lists
        Parse Error at Line .. Column .. near ...
 
 
-  * Allow parses to return a parsed string in addition to usual parsing 
-    results. Note that this parsed string is less likely required compared 
-    with parsing results, which is used to implement 
-    
-             d = ...
-             ppr(Var x) = reify d x
-                                
-    Thus, we have to use lazy evaluation for the purpose.                                       
-
-
-    In addition, it would be better to provide a special notations like
-    
-         charOf cond
-
-    that works as 
-
-         foldr (<+) fail [ c | c <- [minBound :: Char .. maxBound :: Char ], cond c ]
-
-    in pretty-printing and works as 
-
-         TDParser.charOf cond 
-
-    that accepts any character satisfying the condition.
-
-
-    
-    Then, we can define like 
-      
-         alphaNums = text "" <+ charOf isAlphaNum <> alphaNums 
-         d = charOf isAlpha <> alphaNums 
-         ppr(Var x) = reify d x
-
-    One might think that alphaNums should be written in the form of
-  
-         alphaNums = many (charOf isAlphaNum) 
-
-    However, the function `many`, which can be defined as 
-
-         many d = text "" <+ d <> many d 
-
-    does not satisfy the linearity restriction. We are concerning that introducing 
-    operators like `many` would confuse users.
-
 
   * Allow invertible functions in the program.
     For example, if we write bij a2i, it uses bij a2i in ppr 
@@ -115,3 +72,51 @@ TODO lists
     
     Is above enough? For example, currently we prohibits pattern matching for 
     contextual information, because it requires subtyping. Is it really OK?
+
+
+Done
+----
+
+  * Allow parses to return a parsed string in addition to usual parsing 
+    results. Note that this parsed string is less likely required compared 
+    with parsing results, which is used to implement 
+    
+             d = ...
+             ppr(Var x) = reify d x
+                                
+    Thus, we have to use lazy evaluation for the purpose.                                       
+
+
+    In addition, it would be better to provide a special notations like
+    
+         charOf cond
+
+    that works as 
+
+         text $ (:[]) $ head $ filter cond  [minBound :: Char .. maxBound :: Char ]
+
+    in pretty-printing and works as 
+
+         TDParser.charOf cond 
+
+    that accepts any character satisfying the condition.
+
+
+    
+    Then, we can define like 
+      
+         alphaNums = text "" <+ charOf isAlphaNum <> alphaNums 
+         d = charOf isAlpha <> alphaNums 
+         ppr(Var x) = reify d x
+
+    One might think that alphaNums should be written in the form of
+  
+         alphaNums = many (charOf isAlphaNum) 
+
+    However, the function `many`, which can be defined as 
+
+         many d = text "" <+ d <> many d 
+
+    does not satisfy the linearity restriction. We are concerning that introducing 
+    operators like `many` would confuse users.
+

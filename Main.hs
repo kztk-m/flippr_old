@@ -16,6 +16,7 @@ import Inverter
 import Typing 
 import Desugar 
 
+import qualified TDParser as P 
 
 predefinedFunctions = 
     "whites  = text \"\" <+ whites1;\n" ++

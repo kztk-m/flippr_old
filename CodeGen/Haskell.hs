@@ -19,10 +19,12 @@ codeGen ppr parser =
           unlines ["import Control.Applicative",
                    "import Data.Dynamic",
                    "import Data.Maybe (fromJust)", 
+                   "import Data.Char",
                    "",
                    "import WadlerPpr hiding (parens, brackets)", 
-                   "import TDParser hiding (text)", 
-                   "import qualified TDParser as T (text)", 
+                   "import qualified WadlerPpr as W",
+                   "import TDParser hiding (text, charOf, parsedString)", 
+                   "import qualified TDParser as T (text, charOf, parsedString)", 
                    "",
                    "",
                    "assign :: Typeable a => String -> a -> [(String,Dynamic)]",
@@ -35,6 +37,10 @@ codeGen ppr parser =
                    "",
                    "resolve env x = fromJust $ fromDynamic $ fromJust $ lookup x env",
                    "", 
+                   "charOf f = text $ (:[]) $ head $ filter f [ minBound :: Char .. minBound :: Char ]",
+                   "",
+                   "reify _ x = text x",
+                   "",
                    "infixr 5 <+",
                    "x <+ y = x"]
 
@@ -99,6 +105,9 @@ codeGenPpr prog =
       pprExp i (EReify _ e1 e2) = parensWhen (i >= precAlt) $ group $ 
                                  text "reify" <+> pprExp precApp e1 </> nest 2 (pprExp precApp e2)
 
+      pprExp i (ECharOf _ n)    = parensWhen (i >= precApp) $ 
+                                    text "charOf" <+> text (show n) 
+
       pprExp i (EInt _ j)       = text (show j)
       pprExp i (EString _ s)    = text (show s)
 
@@ -132,6 +141,11 @@ codeGenParse (mainFunc,prog) =
       pprP (ParseAlt p1 p2) = group (pprP p1 </> text "<|>" </> pprP p2)
       pprP (ParseFmap f p ) =
           parens $ group (pprF f <+> text "<$>" <> nest 4 (line <> pprSeq p))
+      pprP (ParseCharOf n) =
+          text "T.charOf" <+> text (show n) 
+      pprP (ParsedString p) =
+          text "T.parsedString" <+> pprP p
+
 
       pprP1 p@(ParseAlt p1 p2) = parens $ pprP p 
       pprP1 p                  = pprP p 

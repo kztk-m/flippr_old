@@ -8,5 +8,5 @@ data Bin = Lf | Nd Bin Bin deriving (Show, Typeable, Eq)
 
 
 data Dir = L | R deriving Eq 
-data E = Minus E E | Div E E | Add E E | IfZ E E E | One | Zero deriving (Show, Typeable, Eq) 
+data E = Var String | Minus E E | Div E E | Add E E | IfZ E E E | One | Zero deriving (Show, Typeable, Eq) 
 

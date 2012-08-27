@@ -15,6 +15,7 @@ data ParseDecl = ParseDecl Name ParseExp
 data ParseExp = ParseFmap   FExp     [ParseExp] -- f <$> e1 <*> e2 <*> .. <*> en 
               | ParseAlt    ParseExp ParseExp   -- e1 <|> e2 
               | ParseText   String              
+              | ParseCharOf Name                -- charOf n. n must be of Char -> Bool
               | ParsedString ParseExp           -- retriving a parsed string 
               | ParseEmpty                      -- empty 
               | ParseNTerm  Name                
@@ -56,3 +57,4 @@ invert prog_ = (main, map inv functions)
       invE (EText _ (EString _ s))     = ParseFmap FIgnore [ParseText s]
       invE (EReify _ e1 (EVar _ n [])) = ParseFmap (FAssignS n) [ParsedString $ invE e1]
       invE (EAltL _ e1 e2)       = ParseAlt (invE e1) (invE e2)
+      invE (ECharOf _ n) = ParseFmap FIgnore [ParseCharOf n]

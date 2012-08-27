@@ -122,6 +122,8 @@ gatherContraint prog = flip evalState 0 $
              ; (c2,t2) <- gatherE fs env e2 
              ; return ( CEq t1 (Ty TyDocument): CEq t2 (Ty TyInput) : c1 ++ c2, 
                         Ty TyDocument ) }
+      gatherE fs env (ECharOf _ _) = return ([], Ty TyDocument)
+
       gatherE fs env (EInt _ i) =
           return ( [], Ty TyConstant ) 
       gatherE fs env (EString _ str) =
