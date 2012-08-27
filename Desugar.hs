@@ -92,6 +92,7 @@ superCompile (prog, sign) =
       registerFunc f sargs g = 
           do { (i,m,r) <- get; put (i,M.insert (encodeFSargs f sargs) g m,r) }
 
+      checkRegistered f [] | f == mainFunc = return $ Just f
       checkRegistered f sargs =
           do { (i,m,r) <- get; return $ M.lookup (encodeFSargs f sargs) m }
 

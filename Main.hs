@@ -19,10 +19,16 @@ import Desugar
 import qualified TDParser as P 
 
 predefinedFunctions = 
-    "whites  = text \"\" <+ whites1;\n" ++
-    "whites1 = white <> whites;\n"++
-    "white = text \" \" <+ text \"\\n\" <+ text \"\\r\" <+ text \"\\t\";\n"  ++
-    "line0 = line <+ text \"\";\n" 
+    unlines ["whites  = text \"\" <+ whites1;" 
+            ,"whites1 = white <> whites;"
+            ,"white = text \" \" <+ text \"\\n\" <+ text \"\\r\" <+ text \"\\t\";" 
+            ,"line0 = line <+ text \"\";" 
+            ,"parens d = text \"(\" <> whites <> d <> whites <> text \")\";"
+            ,"manyParens d = d <+ parens (manyParens d);"
+            ,"brackets d = text \"[\" <> whites <> d <> whites <> text \"]\";"
+            ,"braces d = text \"{\" <> whites <> d <> whites <> text \"}\";"
+            ,"angles d = text \"<\" <> whites <> d <> whites <> text \">\";"]
+
 
 usage = 
     do progName <- getProgName 
@@ -39,8 +45,7 @@ main = do { args <- getArgs
           ; let coreProgram = fst $ desugar (forgetLayout program, tys)
           ; trace (pretty 80 $ 
                 foldDoc (</>) $ map (text . show) tys) (return ())
-          -- ; putStrLn $ 
-          --       codeGenPpr $ fst $ desugar (forgetLayout program,tys)
+          -- ; trace (codeGenPpr $ coreProgram ) (return ())
           ; putStrLn $ "import Examples.Defs\n"
                         ++ (codeGen program (invert coreProgram))
           }

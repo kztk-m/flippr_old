@@ -8,13 +8,6 @@ You can make an HTML-version of the memo by using the following command.
 TODO lists
 ----------
 
-  * Allow parsers to report more detailed parse errors.
-    For example, we would a paper to make an error message like
-
-       Parse Error at Line .. Column .. near ...
-
-
-
   * Allow invertible functions in the program.
     For example, if we write bij a2i, it uses bij a2i in ppr 
     and bij_i a2i in parsing; where users are responsible to the definition of 
@@ -120,3 +113,7 @@ Done
     does not satisfy the linearity restriction. We are concerning that introducing 
     operators like `many` would confuse users.
 
+  * Allow parsers to report more detailed parse errors.
+    For example, we would a paper to make an error message like
+
+       Parse Error at Line .. Column .. near ...

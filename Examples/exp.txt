@@ -2,17 +2,14 @@
 
 pprMain x = ppr 0 R x  ;
 
--- FIXME: We have to provide some syntax sugars to make the following program simple. 
-parens d = text "(" <> whites <> d <> whites <> text ")" ;
-parenses d = d <+ parens (parenses d) ;
-ifParens b x = if b then parens x else x;
+parensIf b x = if b then parens x else x;
 
-ppr i d x = parenses (ppr' i d x);
+ppr i d x = manyParens (ppr' i d x);
 ppr' i d One         = text "1" ;
 ppr' i d Zero        = text "0" ;
-ppr' i d (Minus x y) = ifParens (i >= 1) ( group (ppr 0 L x <> line0 <> text "-" <> line0 <> ppr 1 R y ) );
-ppr' i d (Div   x y) = ifParens (i >= 2) ( group (ppr 1 L x <> line0 <> text "/" <> line0 <> ppr 2 R y ) );
-ppr' i d (IfZ x y z) = ifParens (d == L) $ group $ 
+ppr' i d (Minus x y) = parensIf (i >= 1) ( group (ppr 0 L x <> line0 <> text "-" <> line0 <> ppr 1 R y ) );
+ppr' i d (Div   x y) = parensIf (i >= 2) ( group (ppr 1 L x <> line0 <> text "/" <> line0 <> ppr 2 R y ) );
+ppr' i d (IfZ x y z) = parensIf (d == L) $ group $ 
                                               text "if" <> whites <> ppr 0 R x <> whites <> text "then" <>
                                                 nest 4 (line <> ppr 0 R y) <> 
                                               line <> text "else" <> 
