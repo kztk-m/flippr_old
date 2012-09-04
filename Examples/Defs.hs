@@ -10,7 +10,14 @@ data Bin = Lf | Nd Bin Bin deriving (Show, Typeable, Eq)
 
 
 data Dir = L | R deriving Eq 
-data E = Int Int | Var String | Minus E E | Div E E | Add E E | IfZ E E E | One | Zero deriving (Show, Typeable, Eq) 
+data E = Int Int
+       | Var String
+       | Minus E E
+       | Div E E
+       | Add E E
+       | IfZ E E E
+       | One
+       | Zero deriving (Show, Typeable, Eq) 
 
 a2i :: Bij Int String 
 a2i = Bij (show :: Int -> String) (read :: String -> Int)

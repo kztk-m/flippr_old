@@ -1,7 +1,7 @@
 -- data E = Minus E E | Div E E | One | Zero 
 -- 
 
-pprMain x = whites <> ppr 0 x <> whites;
+pprMain x = spaces <> ppr 0 x <> spaces;
 ppr  i x = manyParens (ppr' i x);
 ppr' i One         = text "1" ;
 ppr' i Zero        = text "0" ;
@@ -13,23 +13,23 @@ parensIf b x = if b then parens x else x;
 
 -- Without syntax sugars, we have to write as follows ...
 -- 
--- ppr x = ppr' x <+ text "(" <> whites <> ppr x <> whites <> text ")";
+-- ppr x = ppr' x <+ text "(" <> spaces <> ppr x <> spaces <> text ")";
 -- ppr' One  = text "1" ;
 -- ppr' Zero = text "0" ;
 -- ppr' (Minus x y) = group ( ppr x <> line0 <> text "-" <> line0 <> ppr1 y );
 -- ppr' (Div   x y) = group ( ppr1 x <> line0 <> text "/" <> line0 <> ppr2 y);
 
--- ppr1 x = ppr1' x <+ text "(" <> whites <> ppr1 x <> whites <> text ")";
+-- ppr1 x = ppr1' x <+ text "(" <> spaces <> ppr1 x <> spaces <> text ")";
 -- ppr1' One  = text "1" ;
 -- ppr1' Zero = text "0" ;
--- ppr1' (Minus x y) = text "(" <> whites <> group ( ppr x <> line0 <> text "-" <> line0 <> ppr1 y ) <> whites <> text ")" ;
+-- ppr1' (Minus x y) = text "(" <> spaces <> group ( ppr x <> line0 <> text "-" <> line0 <> ppr1 y ) <> spaces <> text ")" ;
 -- ppr1' (Div   x y) = group ( ppr1 x <> line0 <> text "/" <> line0 <> ppr2 y) ;
 
--- ppr2 x = ppr2' x <+ text "(" <> whites <> ppr2 x <> whites <> text ")";
+-- ppr2 x = ppr2' x <+ text "(" <> spaces <> ppr2 x <> spaces <> text ")";
 -- ppr2' One  = text "1" ;
 -- ppr2' Zero = text "0" ;
--- ppr2' (Minus x y) = text "(" <> whites <> group ( ppr x <> line0 <> text "-" <> line0 <> ppr1 y ) <> whites <> text ")" ;
--- ppr2' (Div   x y) = text "(" <> whites <> group ( ppr1 x <> line0 <> text "/" <> line0 <> ppr2 y) <> whites <> text ")" ;
+-- ppr2' (Minus x y) = text "(" <> spaces <> group ( ppr x <> line0 <> text "-" <> line0 <> ppr1 y ) <> spaces <> text ")" ;
+-- ppr2' (Div   x y) = text "(" <> spaces <> group ( ppr1 x <> line0 <> text "/" <> line0 <> ppr2 y) <> spaces <> text ")" ;
 
 
 -- line0 = line <+ text "" ;

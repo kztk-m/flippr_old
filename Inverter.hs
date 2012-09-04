@@ -4,7 +4,8 @@ module Inverter
      ParseDecl(..), 
      ParseExp(..), 
      FExp(..),
-     PPat(..)) where
+     PPat(..),
+     PChExp(..)) where
       
 import Syntax
 
@@ -15,7 +16,7 @@ data ParseDecl = ParseDecl Name ParseExp
 data ParseExp = ParseFmap   FExp     [ParseExp] -- f <$> e1 <*> e2 <*> .. <*> en 
               | ParseAlt    ParseExp ParseExp   -- e1 <|> e2 
               | ParseText   String              
-              | ParseCharOf Name                -- charOf n. n must be of Char -> Bool
+              | ParseCharOf PChExp               -- charOf n. n must be of Char -> Bool
               | ParsedString ParseExp           -- retriving a parsed string 
               | ParseEmpty                      -- empty 
               | ParseNTerm  Name                
@@ -31,6 +32,14 @@ data PPat = PPVar Name
           | PPCon Name [PPat]
           | PPPlaceHolder -- PlaceHolder of "position information"
             deriving Show 
+
+data PChExp = PChPrim Name 
+            | PChAnd  PChExp PChExp 
+            | PChOr   PChExp PChExp
+            | PChWithout PChExp PChExp 
+            | PChIs   Char
+            | PChAny
+            | PChNone 
 
 invert :: Prog a -> (Name, ParseProg)
 invert prog_ = (main, map inv functions)
@@ -62,6 +71,14 @@ invert prog_ = (main, map inv functions)
           where f (EVar _ n []) = ParseFmap (FAssignS n) [ParsedString $ invE e1]
                 f (EBij _ n  e) = ParseFmap (FBij n)     [f e]
       invE (EAltL _ e1 e2)       = ParseAlt (invE e1) (invE e2)
-      invE (ECharOf _ n) = ParseFmap FIgnore [ParseCharOf n]
+      invE (ECharOf _ n) = ParseFmap FIgnore [ParseCharOf (invChE n)]
 
       invE e = error $ show $ pprExp 0 e 
+ 
+      invChE (CEAny _)    = PChAny 
+      invChE (CENone _)   = PChNone 
+      invChE (CEPrim _ f) = PChPrim f 
+      invChE (CEIs _ c)   = PChIs c 
+      invChE (CEAnd _ e1 e2) = PChAnd (invChE e1) (invChE e2)
+      invChE (CEOr  _ e1 e2) = PChOr  (invChE e1) (invChE e2)
+      invChE (CEWithout _ e1 e2) = PChWithout (invChE e1) (invChE e2)

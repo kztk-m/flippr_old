@@ -1,16 +1,17 @@
 -- data E = One | Zero | Minus E E | Div E E | IfZ E E E 
 
-pprMain x = whites <> ppr 0 R x <> whites;
+pprMain x = spaces <> ppr 0 R x <> spaces;
 
 parensIf b x = if b then parens x else x;
 
+-- TODO: Include an example that only has the "occurring-in-the-left" issue. 
 ppr i d x = manyParens (ppr' i d x);
 ppr' i d One         = text "1" ;
 ppr' i d Zero        = text "0" ;
 ppr' i d (Minus x y) = parensIf (i >= 1) ( group (ppr 0 L x <> line0 <> text "-" <> line0 <> ppr 1 R y ) );
 ppr' i d (Div   x y) = parensIf (i >= 2) ( group (ppr 1 L x <> line0 <> text "/" <> line0 <> ppr 2 R y ) );
 ppr' i d (IfZ x y z) = parensIf (d == L) $ group $ 
-                                              text "if" <> whites <> ppr 0 R x <> whites <> text "then" <>
+                                              text "if" <> spaces <> ppr 0 R x <> spaces <> text "then" <>
                                                 nest 4 (line <> ppr 0 R y) <> 
                                               line <> text "else" <> 
                                                 nest 4 (line <> ppr 0 R z)

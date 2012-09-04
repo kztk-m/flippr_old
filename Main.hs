@@ -20,16 +20,16 @@ import qualified TDParser as P
 
 predefinedFunctions = 
     unlines ["nil = text \"\";"
-            ,"whites  = nil <+ whites1;" 
-            ,"whites1 = white <> whites;"
-            ,"whites1' = whites1 <+ nil;"
-            ,"white = charOf isSpace;" 
+            ,"spaces  = nil <+ spaces1;" 
+            ,"spaces1 = space <> spaces;"
+            ,"spaces1' = spaces1 <+ nil;"
+            ,"space = charOf isSpace;" 
             ,"line0 = line <+ nil;" 
-            ,"parens d = text \"(\" <> whites <> d <> whites <> text \")\";"
+            ,"parens d = text \"(\" <> spaces <> d <> spaces <> text \")\";"
             ,"manyParens d = d <+ parens (manyParens d);"
-            ,"brackets d = text \"[\" <> whites <> d <> whites <> text \"]\";"
-            ,"braces d = text \"{\" <> whites <> d <> whites <> text \"}\";"
-            ,"angles d = text \"<\" <> whites <> d <> whites <> text \">\";"
+            ,"brackets d = text \"[\" <> spaces <> d <> spaces <> text \"]\";"
+            ,"braces d = text \"{\" <> spaces <> d <> spaces <> text \"}\";"
+            ,"angles d = text \"<\" <> spaces <> d <> spaces <> text \">\";"
             ,"numbers   = charOf isNumber <> (nil <+ numbers);"
             ,"alphabets = charOf isAlpha <> (nil <+ alphabets);"]
 
@@ -37,9 +37,9 @@ predefinedFunctions =
 showType (n,ts,t) =
     show n ++ " :: " ++ foldr (\x y -> showT x ++ " -> " ++ y) (showT t) ts 
         where
-          showT (TyInput) = "Input"
+          showT (TyInput)    = "AST"
           showT (TyDocument) = "Doc"
-          showT (TyContext)  = "Ctxt"
+          showT (TyContext)  = "Cond"
 
 usage = 
     do progName <- getProgName 

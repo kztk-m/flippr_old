@@ -14,7 +14,7 @@ Lexer.hs : Lexer.x
 	alex -g Lexer.x 
 
 Memo.html : Memo
-	pandoc -s Memo > Memo.html 
+	pandoc -c memo.css -s Memo > Memo.html 
 
 clean:
 	rm -f *.hi
