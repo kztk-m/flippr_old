@@ -40,6 +40,7 @@ showType (n,ts,t) =
           showT (TyInput)    = "AST"
           showT (TyDocument) = "Doc"
           showT (TyContext)  = "Cond"
+          showT (TyCharSet)  = "CharSet" 
 
 usage = 
     do progName <- getProgName 
@@ -49,14 +50,15 @@ usage =
 main = do { args <- getArgs
           ; when (length args < 1) $ do { usage ; exitSuccess }
           ; let filename = head args 
-          ; r <- readFile filename 
-          ; let code = r ++ ";\n" ++ predefinedFunctions 
-          ; let program = parseProg code
+          ; code <- readFile filename 
+          ; let origProgram = parseProg code 
+          ; let program = origProgram ++ parseProg predefinedFunctions 
           ; let tys  = typing program
           ; let coreProgram = fst $ desugar (forgetLayout program, tys)
+          ; let isOriginal (f,_,_) = f `elem` [ f | Decl _ f _ _ <- origProgram ]
           ; trace (pretty 80 $ 
-                foldDoc (</>) $ map (text . showType) tys) (return ())
-          -- ; trace (codeGenPpr $ coreProgram ) (return ())
+                foldDoc (</>) $ map (text . showType) $ filter isOriginal tys) (return ())
+          ; trace ("=== Desugared Result ===\n" ++ codeGenPpr (coreProgram)) (return ())
           ; putStrLn $ "import Examples.Defs\n"
                         ++ (codeGen program (invert coreProgram))
           }

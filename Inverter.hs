@@ -7,6 +7,7 @@ module Inverter
      PPat(..),
      PChExp(..)) where
       
+import Data.List 
 import Syntax
 
 type ParseProg = [ ParseDecl ]
@@ -33,20 +34,15 @@ data PPat = PPVar Name
           | PPPlaceHolder -- PlaceHolder of "position information"
             deriving Show 
 
-data PChExp = PChPrim Name 
-            | PChAnd  PChExp PChExp 
-            | PChOr   PChExp PChExp
-            | PChWithout PChExp PChExp 
-            | PChIs   Char
-            | PChAny
-            | PChNone 
-
+data PChExp = PChPrim Name [PChExp]
+            | PChIs        Char
+              deriving Show 
 invert :: Prog a -> (Name, ParseProg)
 invert prog_ = (main, map inv functions)
     where 
       prog = forgetLayout prog_
       main = head [ f | Decl _ f _ _ <- prog ]
-      functions = funcs prog 
+      functions = nub [ f | Decl _ f _ _ <- prog ]
 
       alts []     = ParseEmpty 
       alts [x]    = x 
@@ -74,11 +70,13 @@ invert prog_ = (main, map inv functions)
       invE (ECharOf _ n) = ParseFmap FIgnore [ParseCharOf (invChE n)]
 
       invE e = error $ show $ pprExp 0 e 
- 
-      invChE (CEAny _)    = PChAny 
-      invChE (CENone _)   = PChNone 
-      invChE (CEPrim _ f) = PChPrim f 
-      invChE (CEIs _ c)   = PChIs c 
-      invChE (CEAnd _ e1 e2) = PChAnd (invChE e1) (invChE e2)
-      invChE (CEOr  _ e1 e2) = PChOr  (invChE e1) (invChE e2)
-      invChE (CEWithout _ e1 e2) = PChWithout (invChE e1) (invChE e2)
+
+      invChE (EVar _ (Name "is") [EChar _ c]) =
+          PChIs c
+      invChE (EVar _ f es) =
+          PChPrim f (map invChE es)
+            
+      -- invChE (CEIs _ c)   = PChIs c 
+      -- invChE (CEAnd _ e1 e2) = PChAnd (invChE e1) (invChE e2)
+      -- invChE (CEOr  _ e1 e2) = PChOr  (invChE e1) (invChE e2)
+      -- invChE (CEWithout _ e1 e2) = PChWithout (invChE e1) (invChE e2)

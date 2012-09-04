@@ -1,0 +1,34 @@
+-- Similar to comment.txt, but doen in more "smart" way.
+pprMain [] = cspaces;
+pprMain (s : x) = cspaces <> p s x <> cspaces;
+
+p s []     = pprInt s;
+p s (a:x)  = pprInt s <> cspaces <> p a x ; 
+
+pprInt s = bij a2i s @@ numbers;
+
+cspaces = text "" <+ ((comment <+ space) <> cspaces) ;
+comment = lineComment <+ blockCommentGen "{-" "-}";
+lineComment  = text "--" <> nbstring;
+nbstring = text "" <+ charOf (anyChar `butnot` is '\n') <> nbstring;
+
+blockCommentGen open close
+    = text open <> blockCommentIn open close <> text close;
+
+blockCommentIn open close =
+    text ""
+    <+ safeChar open close <> blockCommentIn open close
+    <+ notStarting open  <> blockCommentIn open close 
+    <+ notStarting close <> blockCommentIn open close
+    <+ text open <> blockCommentIn open close <> text close <> blockCommentIn open close;
+ 
+safeChar (o:os) (c:cs)
+    = charOf (anyChar `butnot` (is o `orelse` is c));
+notStarting (c:[]) 
+    = charOf (anyChar `butnot` is c);
+notStarting (c:d:ds)
+    = charOf (is c) <> notStartingWork d ds; 
+notStartingWork c []
+    = charOf (anyChar `butnot` is c);
+notStartingWork c (d:ds)
+    = charOf (anyChar `butnot` is c) <+ charOf (is c) <> notStartingWork d ds;

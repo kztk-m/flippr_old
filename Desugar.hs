@@ -31,8 +31,8 @@ desugar = inline . superCompile . first assignUnique
 type IDed a = Maybe (Int,a)
 
 type Env a   = [(Name, TV a)]
-data TV a = Thunk (Exp a) [Name] (Env a)
-          | Value (Exp a) 
+data TV a = Thunk (Exp a) [Name] (Env a) -- For Document
+          | Value (Exp a)                -- For Contextual Information 
             deriving (Eq,Ord) 
 
 assignUnique :: Prog a -> Prog (IDed a) 
@@ -46,6 +46,12 @@ assignUnique prog = flip evalState 0 $ mapM goD prog
 type EncodedEnv = [(Name, Enc)]
 data Enc = EncThunk Int EncodedEnv 
          | EncValue (Exp ()) deriving (Eq,Ord)
+
+
+isPrimitive :: Name -> Bool 
+isPrimitive f = f `elem` prims
+    where
+      prims = [ f | (f,_,_) <- Typing.primitiveMapping ]
 
 {-|
    An implementation of supercompilation specialized to our program.
@@ -164,12 +170,35 @@ superCompile (prog, sign) =
           let (ts,t) = signOf f 
               sps    = [ p | (p,t) <- zip ps ts, t /= TyInput ]
               dps    = [ p | (p,t) <- zip ps ts, t == TyInput ]
-              env = sortBy (compare `on` fst) $ zip [ x | PVar _ x <- sps ] sargs
+              env_   = do { env' <- fmap concat $  zipWithM patternMatch sps sargs 
+                          ; return $ sortBy (compare `on` fst) env' }
+                       -- sortBy (compare `on` fst) $ zip [ x | PVar _ x <- sps ] sargs
               bv     = nub $ fvs ++ concatMap freeVarsP dps
-          in do { e' <- driveE bv env e 
---                ; trace (">>>> "++ showEnv env ++ " " ++ (pretty 80 $ (foldDoc (<+>) (map pprPat dps))) ++ " " ++ show fvs ++ "\n>>>> " ++ showExp e ++ "\n>>>> -> " ++ showExp e' ++"\n\n") (return ())
-                ; addRule ( Decl a g ([PVar Nothing n | n <- fvs]++dps) e'
-                          , (g, [TyInput | _ <- fvs] ++ [t | t <- ts, t == TyInput ],t)) }
+          in case env_ of 
+               Just env -> 
+                   do { e' <- driveE bv env e 
+                      ; let newInputPattern = [PVar Nothing n | n <- fvs]++dps
+                      ; let newArgumentsType =
+                                [TyInput | _ <- fvs] ++ [t | t <- ts, t == TyInput ]
+                      ; addRule ( Decl a g newInputPattern e'
+                                , (g, newArgumentsType ,t)) }
+               Nothing ->
+                   return () 
+
+      patternMatch (PVar _ x) v = return [(x,v)]
+      patternMatch p (Value v) = go p v 
+          where
+            go (PVar _ x)    v = return [(x,Value v)]
+            go (PCon _ c ps) (ECon _ c' es) 
+                | c==c' && length ps == length es  = fmap concat $ zipWithM go ps es
+            go (PCon _ (Name "Nil") []) (EString _ [])
+                = return []
+            go (PCon _ (Name "Cons") [p1,p2]) (EString _ (c:cs)) 
+                = do { b1 <- go p1 (EChar undefined c) 
+                     ; b2 <- go p2 (EString undefined cs)
+                     ; return $ b1 ++ b2 }
+            go _ _ = fail "^_^;"
+
 
 
       restrictBv  e bv   = bv `intersect` freeVars e
@@ -187,8 +216,34 @@ superCompile (prog, sign) =
                       driveE bv' env' e'
                   Value e' ->
                       return e' 
-          | f `elem` bv -- f is an input variable (not reachable0
+          | f `elem` bv -- f is an input variable (not reachable)
               = return $ EVar id f es -- leave it 
+          | isPrimitive f 
+              = let conv True  = ECon Nothing (Name "True") []
+                    conv False = ECon Nothing (Name "False") []                
+                in case (unName f) of 
+                  "==" -> 
+                      do { [e1,e2] <- mapM (driveE bv env) es 
+                         ; return $ conv (eraseID e1 == eraseID e2) }
+                  "/=" -> 
+                      do { [e1,e2] <- mapM (driveE bv env) es 
+                         ; return $ conv (eraseID e1 /= eraseID e2) }
+                  "<" ->
+                      do { [e1,e2] <- mapM (driveE bv env) es
+                         ; return $ conv (num e1 < num e2) }
+                  ">" ->
+                      do { [e1,e2] <- mapM (driveE bv env) es 
+                         ; return $ conv (num e1 > num e2) }
+                  "<=" ->
+                      do { [e1,e2] <- mapM (driveE bv env) es
+                         ; return $ conv (num e1 <= num e2) }
+                  ">=" -> 
+                      do { [e1,e2] <- mapM (driveE bv env) es 
+                         ; return $ conv (num e1 >= num e2) }
+                  "not" ->
+                      do { [e] <- mapM (driveE bv env) es 
+                         ; return $ conv (eraseID e == eraseID (conv False)) }
+                  _ ->  liftM  (EVar id f) $ mapM (driveE bv env) es 
           | otherwise  -- f is a function call 
               = do { let (ts,t) = signOf f 
                    ; let resolveD (EVar _ y []) =
@@ -222,33 +277,33 @@ superCompile (prog, sign) =
                               } 
                    } 
               
-      driveE bv env (EPrim a s es) =
-          case (unName s) of 
-            "==" -> 
-                do { [e1,e2] <- mapM (driveE bv env) es 
-                   ; return $ conv (eraseID e1 == eraseID e2) }
-            "/=" -> 
-                do { [e1,e2] <- mapM (driveE bv env) es 
-                   ; return $ conv (eraseID e1 /= eraseID e2) }
-            "<" ->
-                do { [e1,e2] <- mapM (driveE bv env) es
-                   ; return $ conv (num e1 < num e2) }
-            ">" ->
-                do { [e1,e2] <- mapM (driveE bv env) es 
-                   ; return $ conv (num e1 > num e2) }
-            "<=" ->
-                do { [e1,e2] <- mapM (driveE bv env) es
-                   ; return $ conv (num e1 <= num e2) }
-            ">=" -> 
-                do { [e1,e2] <- mapM (driveE bv env) es 
-                   ; return $ conv (num e1 >= num e2) }
-            "not" ->
-                do { [e] <- mapM (driveE bv env) es 
-                   ; return $ conv (eraseID e == eraseID (conv False)) }
-            _ ->  liftM  (EPrim a s) $ mapM (driveE bv env) es 
-          where
-            conv True  = ECon Nothing (Name "True") []
-            conv False = ECon Nothing (Name "False") []
+      -- driveE bv env (EPrim a s es) =
+      --     case (unName s) of 
+      --       "==" -> 
+      --           do { [e1,e2] <- mapM (driveE bv env) es 
+      --              ; return $ conv (eraseID e1 == eraseID e2) }
+      --       "/=" -> 
+      --           do { [e1,e2] <- mapM (driveE bv env) es 
+      --              ; return $ conv (eraseID e1 /= eraseID e2) }
+      --       "<" ->
+      --           do { [e1,e2] <- mapM (driveE bv env) es
+      --              ; return $ conv (num e1 < num e2) }
+      --       ">" ->
+      --           do { [e1,e2] <- mapM (driveE bv env) es 
+      --              ; return $ conv (num e1 > num e2) }
+      --       "<=" ->
+      --           do { [e1,e2] <- mapM (driveE bv env) es
+      --              ; return $ conv (num e1 <= num e2) }
+      --       ">=" -> 
+      --           do { [e1,e2] <- mapM (driveE bv env) es 
+      --              ; return $ conv (num e1 >= num e2) }
+      --       "not" ->
+      --           do { [e] <- mapM (driveE bv env) es 
+      --              ; return $ conv (eraseID e == eraseID (conv False)) }
+      --       _ ->  liftM  (EPrim a s) $ mapM (driveE bv env) es 
+      --     where
+      --       conv True  = ECon Nothing (Name "True") []
+      --       conv False = ECon Nothing (Name "False") []
 
       driveE bv env (EIf a e1 e2 e3) = 
           do { e1' <- driveE bv env e1 
@@ -260,13 +315,6 @@ superCompile (prog, sign) =
                  _ ->
                      error $ "Not speified well " ++ showEnv env ++ "\n" ++ showExp e1 }
       driveE bv env e = composM (driveE bv env) e 
-      -- driveE bv env (ECon a c es) = liftM  (ECon a c) $ mapM (driveE bv env) es 
-      -- driveE bv env (ESeq a e1 e2)   = liftM2 (ESeq a) (driveE bv env e1) (driveE bv env e2)
-      -- driveE bv env (EText a e)      = liftM  (EText a) (driveE bv env e)
-      -- driveE bv env (EReify a e1 e2) = liftM2 (EReify a) (driveE bv env e1) (driveE bv env e2)
-      -- driveE bv env (EAltL a e1 e2)  = liftM2 (EAltL a)  (driveE bv env e1) (driveE bv env e2)
-      -- driveE bv env (EInt a i)       = return $ EInt a i 
-      -- driveE bv env (EString a i)    = return $ EString a i 
 
 
 replaceE :: [(Name,Exp a)] -> Exp a -> Exp a 

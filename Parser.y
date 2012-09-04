@@ -25,18 +25,19 @@ import Syntax
     "nest"   { Ident _ "nest" }
     "text"   { Ident _ "text" } 
 
-    "andalso" { Ident _ "andalso" }
-    "orelse"  { Ident _ "orelse"  }
-    "butnot"  { Ident _ "butnot"  }
-    "anyChar" { Ident _ "anyChar" }
-    "none"    { Ident _ "none"    }
-
     bq        { Sym _ "`" }
 
     "@@"     { Sym _ "@@" } 
 
     "charOf" { Ident _ "charOf" }
-    "is"     { Ident _ "is" }
+
+    -- "anyChar" { Ident _ "anyChar" }
+    -- "none"    { Ident _ "none" } 
+
+    -- "is"      { Ident _ "is" } 
+    -- "andalso" { Ident _ "andalso" } 
+    -- "orelse"  { Ident _ "oreelse" } 
+    -- "butnot"  { Ident _ "butnot"  } 
 
     "//"     { Sym _ "//" }
     "<+"     { Sym _ "<+" }
@@ -117,22 +118,24 @@ Exp : ident ZAtoms "$" Exp            { EVar (mTE $1 $4) (Name (str $1)) ($2++[$
     | "text" "$"   Exp                { EText (mTE $1 $3) $3 }
     | "group" "$"  Exp                { EGroup (mTE $1 $3) $3 }
 --    | "reify" Atom "$" Exp            { EReify (mTE $1 $4) $2 $4 }
-    | "not" "$" Exp                   { EPrim (mTE $1 $3) (Name "not") [$3] }
+--    | "not" "$" Exp                   { EPrim (mTE $1 $3) (Name "not") [$3] }
     | "if" Exp "then" Exp "else" Exp  { EIf (mTE $1 $6) $2 $4 $6 }
     | "bij" ident "$" Exp             { EBij (mTE $1 $4) (Name (str $2)) $4 }
-    | Cond         { $1 }
+    | BinTop                          { $1 }
 
+BinTop : BinTop bq ident bq Cond    { EVar (m $1 $5) (Name (str $3))  [$1,$5] }
+       | Cond                           { $1 } 
  
-Cond : Ann "==" Ann    { EPrim (mEE $1 $3) (Name "==") [$1,$3] }
-     | Ann "<=" Ann    { EPrim (mEE $1 $3) (Name "<=") [$1,$3] }
-     | Ann "/=" Ann    { EPrim (mEE $1 $3) (Name "/=") [$1,$3] }
-     | Ann ">=" Ann    { EPrim (mEE $1 $3) (Name ">=") [$1,$3] }
-     | Ann "<"  Ann    { EPrim (mEE $1 $3) (Name "<")  [$1,$3] }
-     | Ann ">"  Ann    { EPrim (mEE $1 $3) (Name ">")  [$1,$3] }
-     | ACond "||" Cond { EPrim (mEE $1 $3) (Name "||") [$1,$3] }
+Cond : Ann "==" Ann    { EVar (mEE $1 $3) (Name "==") [$1,$3] }
+     | Ann "<=" Ann    { EVar (mEE $1 $3) (Name "<=") [$1,$3] }
+     | Ann "/=" Ann    { EVar (mEE $1 $3) (Name "/=") [$1,$3] }
+     | Ann ">=" Ann    { EVar (mEE $1 $3) (Name ">=") [$1,$3] }
+     | Ann "<"  Ann    { EVar (mEE $1 $3) (Name "<")  [$1,$3] }
+     | Ann ">"  Ann    { EVar (mEE $1 $3) (Name ">")  [$1,$3] }
+     | ACond "||" Cond { EVar (mEE $1 $3) (Name "||") [$1,$3] }
      | ACond           { $1 }
 
-ACond : Ann "&&" ACond { EPrim (mEE $1 $3) (Name "&&") [$1,$3] }
+ACond : Ann "&&" ACond { EVar (mEE $1 $3) (Name "&&") [$1,$3] }
       | Alt            { $1 }
 
 
@@ -153,19 +156,26 @@ App : ident  Atoms       { EVar (mTE $1 (last $2)) (Name (str $1)) $2 }
     | "text" Atom        { EText (mTE $1 $2) $2 } 
     | "group" Atom       { EGroup (mTE $1 $2) $2 } 
 --    | "reify" Atom Atom  { EReify (mTE $1 $3) $2 $3 }
-    | "not"   Atom       { EPrim (mTE $1 $2) (Name "not") [$2] }
-    | "charOf" ChAtom    { ECharOf (m $1 $2) $2 }
+--    | "not"   Atom       { EPrim (mTE $1 $2) (Name "not") [$2] }
+    | "charOf" Atom      { ECharOf (m $1 $2) $2 }
     | "bij" ident Atom   { EBij (mTE $1 $3) (Name (str $2)) $3 }
+--    | "is" Atom          { EPrim (m $1 $2) (Name "is") [$2] }
     | Atom               { $1 }
 
 Atom : ident       { EVar (mTT $1 $1) (Name $ str $1) [] }
      | cident      { ECon (mTT $1 $1) (Name $ str $1) [] }
      |  "line"     { ELine (mTT $1 $1) }
+--     |  "none"     { EPrim (info $1) (Name "none") [] }
+--     |  "anyChar"  { EPrim (info $1) (Name "anyChar") [] }
+     | char        { EChar (info $1) (char $1) }
      | "(" CExps ")" { case $2 of { [] -> ECon (mTT $1 $3) (Name "()") []
                                   ; [x] -> x
                                   ; xs -> ECon (mTT $1 $3) (Name $ replicate (length xs) ',') xs } }
      | number      { EInt (mTT $1 $1) (num $1) } 
      | string      { EString (mTT $1 $1) (str $1) }
+
+CExps: Exp "," CExps { $1 : $3 }
+     | Exp           { $1 : [] }
 
 Atoms : Atom Atoms { $1 : $2 }
       | Atom       { $1 : [] } 
@@ -173,24 +183,7 @@ Atoms : Atom Atoms { $1 : $2 }
 ZAtoms : Atoms { $1 }
        |       { [] } 
 
-CExps : Exp "," CExps { $1 : $3 }
-      | Exp           { $1 : [] }
 
-ChExp : ChExp bq ChF bq ChApp { $3 $1 $5 }
-      | ChApp                 { $1 }
-
-ChApp : ChF ChAtom ChAtom { $1 $2 $3 }
-      | "is" char         { CEIs (info $1) (char $2) }
-      | ChAtom            { $1 }
-
-ChAtom : "anyChar"     { CEAny  (info $1) }
-       | "none"        { CENone (info $1) }
-       | ident         { CEPrim (info $1) (Name (str $1)) } 
-       | "(" ChExp ")" { $2 } 
-
-ChF : "andalso" { \x y -> CEAnd (m x y) x y }
-    | "orelse"  { \x y -> CEOr  (m x y) x y }
-    | "butnot"  { \x y -> CEWithout (m x y) x y }
 
 {
 num (Number _ n) = n 
@@ -210,7 +203,8 @@ parseError [] = error $ "Parse error at the end"
 parseError (tok@(t:_)) = error $ 
     let r = info t 
     in "Parse Error at : " ++ show r ++ "\n" ++ 
-       "            near tokens: " ++ show tok 
+       "            near tokens: " ++ show (take 5 tok)
+                                   ++ if length tok > 5 then " ... " else "" 
 
 parseProg = pProg . alexScanTokens
 parseExp  = pExp  . alexScanTokens

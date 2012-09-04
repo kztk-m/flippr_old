@@ -1,0 +1,26 @@
+pprMain [] = cspaces;
+pprMain (s : x) = cspaces <> p s x <> cspaces;
+
+p s []     = pprInt s;
+p s (a:x)  = pprInt s <> cspaces <> p a x ; 
+
+pprInt s = bij a2i s @@ numbers;
+
+cspaces = text "" <+ ((comment <+ space) <> cspaces) ;
+comment = lineComment <+ blockComment;
+lineComment  = text "--" <> nbstring;
+nbstring = text "" <+ charOf (anyChar `butnot` is '\n') <> nbstring;
+                      
+blockComment = text "{-" <> blockCommentP <> text "-}";
+blockCommentP = 
+    text ""
+    <+
+    charOf (anyChar `butnot` (is '{' `orelse` is '-')) <> blockCommentP
+    <+ 
+    charOf (is '{') <> charOf (anyChar `butnot` is '-') <> blockCommentP
+    <+
+    charOf (is '-') <> charOf (anyChar `butnot` is '}') <> blockCommentP
+    <+
+    text "{-" <> blockCommentP <> text "-}" <> blockCommentP
+              
+

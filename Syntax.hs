@@ -66,7 +66,7 @@ data Exp a
     -- Syntax sugars? for contextual information 
     | ECon   a Name [Exp a]             
     | EIf    a (Exp a) (Exp a) (Exp a)  
-    | EPrim  a Name [Exp a]             
+--    | EPrim  a Name [Exp a]             
     -- Wadlers's Pritty-Printing Combinators 
     | ESeq   a (Exp a) (Exp a)    -- Wadler's <>
     | ELine  a                    -- Wadler's line
@@ -77,11 +77,15 @@ data Exp a
     -- Our Extension 
     | EAltL  a (Exp a) (Exp a)    -- Left-biased choice
     | EReify a (Exp a) (Exp a)    -- reify d x 
-    | ECharOf a (CExp a)    -- Name is a function defined in somewhere, 
+    | ECharOf a (Exp a)    -- Name is a function defined in somewhere, 
                             -- and is not considred as a free variable 
     | EBij a Name (Exp a) -- Bijection. Similarity, Name is not considered as a free variable.
     | EInt   a Int        -- For ENest 
     | EString a String    -- For EText 
+    | EChar a Char        -- For is or obtained by matching 
+    -- Char set expression 
+    | EIs a (Exp a)       -- Char testing expression 
+
       deriving (Show, Functor, Foldable, Traversable, Eq, Ord) 
 
 
@@ -89,7 +93,7 @@ instance Composable (Exp a) where
     compos f (EVar a n es)    = EVar a n <$> traverse f es 
     compos f (ECon a n es)    = ECon a n <$> traverse f es 
     compos f (EIf a e1 e2 e3) = EIf a <$> f e1 <*> f e2 <*> f e3 
-    compos f (EPrim a n es)   = EPrim a n <$> traverse f es 
+--    compos f (EPrim a n es)   = EPrim a n <$> traverse f es 
     compos f (ESeq a e1 e2)   = ESeq a <$> f e1 <*> f e2
     compos f (ELine a)        = pure $ ELine a 
     compos f (EGroup a e1)    = EGroup a <$> f e1 
@@ -97,17 +101,19 @@ instance Composable (Exp a) where
     compos f (EText a e)      = EText a <$> f e 
     compos f (EAltL a e1 e2)  = EAltL a <$> f e1 <*> f e2 
     compos f (EReify a e1 e2) = EReify a <$> f e1 <*> f e2 
-    compos f (ECharOf a n)    = pure $ ECharOf a n 
+    compos f (ECharOf a e)    = ECharOf a <$> f e
     compos f (EBij a n e)     = EBij a n <$> f e
     compos f (EInt a i)       = pure $ EInt a i 
     compos f (EString a s)    = pure $ EString a s 
- 
+    compos f (EChar a s)      = pure $ EChar a s 
+    compos f (EIs a e)        = EIs a <$> f e 
+
 -- Retreive "additional information"
 instance ExtraInfo Exp where 
     info (EVar a _ _)   = a
     info (ECon a _ _)   = a 
     info (EIf  a _ _ _) = a 
-    info (EPrim a _ _)  = a 
+--    info (EPrim a _ _)  = a 
     info (ESeq a _ _)   = a
     info (ELine a)      = a
     info (EGroup a _)   = a 
@@ -119,6 +125,8 @@ instance ExtraInfo Exp where
     info (EBij a _ _)   = a 
     info (EInt a _)     = a
     info (EString a _)  = a
+    info (EChar a _)    = a 
+    info (EIs a _)      = a 
 
 funcs :: Prog a -> [Name]
 funcs decls = S.toList $ S.fromList $ concatMap funcsD decls
@@ -140,17 +148,6 @@ freeVars exp = S.toList $ S.fromList $ f exp
       f :: Exp a -> [Name]
       f (EVar _ n es) = n:concatMap f es 
       f e = composFold f e
-      -- f (ECon _ _ es) = concatMap f es 
-      -- f (EIf _ e1 e2 e3) = f e1 ++ f e2 ++ f e3 
-      -- f (EPrim _ _ es) = concatMap f es 
-      -- f (ESeq _ e1 e2) = f e1 ++ f e2 
-      -- f (ELine _)      = []
-      -- f (EGroup _ e)   = f e 
-      -- f (ENest _ e1 e2) = f e1 ++ f e2
-      -- f (EText _ e)     = f e 
-      -- f (EAltL _ e1 e2) = f e1 ++ f e2 
-      -- f (EReify _ e1 e2) = f e1 ++ f e2
-      -- f _            = []
 
 forgetLayout :: Prog a -> Prog a 
 forgetLayout prog = map forgetD prog 
@@ -162,38 +159,41 @@ forgetLayout prog = map forgetD prog
       forgetE (EGroup _ e)   = forgetE e 
       forgetE (ENest _ _ e)  = forgetE e 
       forgetE e              = composOp forgetE e 
-      -- forgetE (EVar a f arg) = EVar  a f (map forgetE arg)
-      -- forgetE (ECon a f es)  = ECon  a f $ map forgetE es 
-      -- forgetE (EPrim a f es) = EPrim a f $ map forgetE es 
-      -- forgetE (EIf a e1 e2 e3) = EIf a (forgetE e1) (forgetE e2) (forgetE e3) 
-      -- forgetE (ESeq a e1 e2) = ESeq a (forgetE e1) (forgetE e2)
-      -- forgetE (EText a e)    = EText a (forgetE e) 
-      -- forgetE (EReify a e1 e2) = EReify a (forgetE e1) (forgetE e2)
-      -- forgetE (EAltL  a e1 e2) = EAltL  a (forgetE e1) (forgetE e2)
-      -- forgetE (EInt a i) = EInt a i 
-      -- forgetE (EString a s) = EString a s
 
 
-data CExp a -- Char Set Expression, intended to have type :: Char -> Bool 
-    = CEPrim a Name              -- \x -> func x 
-    | CEIs   a Char              -- \x -> '==' c 
-    | CEAnd  a (CExp a) (CExp a) -- \f g x -> f x && g x 
-    | CEOr   a (CExp a) (CExp a) -- \f g x -> f x || g x 
-    | CEWithout a (CExp a) (CExp a) -- \f g x -> 
-    | CEAny  a                   -- \x -> True 
-    | CENone a                   -- \x -> False 
-      deriving (Show, Functor, Foldable, Traversable, Eq, Ord) 
-     
+-- data CExp a -- Char Set Expression, intended to have type :: Char -> Bool 
+--     = CEPrim a Name              -- \x -> func x 
+--     | CEIs   a (CExp a)          -- \x -> '==' c 
+--     | CEAnd  a (CExp a) (CExp a) -- \f g x -> f x && g x 
+--     | CEOr   a (CExp a) (CExp a) -- \f g x -> f x || g x 
+--     | CEWithout a (CExp a) (CExp a) -- \f g x -> 
+--     | CEChar a Char              -- must be enclosed by is 
+--     | CEVar  a Name              
+--       deriving (Show, Functor, Foldable, Traversable, Eq, Ord) 
 
-instance ExtraInfo CExp where 
-    info (CEPrim i _)      = i 
-    info (CEAnd i _ _)     = i 
-    info (CEOr  i _ _)     = i 
-    info (CEWithout i _ _) = i 
-    info (CEAny i)         = i 
-    info (CENone i)        = i 
+-- instance Composable (CExp a) where 
+--     compos f (CEPrim a n)    = pure $ CEPrim a n 
+--     compos f (CEIs   a e)    = CEIs a <$> f e 
+--     compos f (CEAnd a e1 e2) = CEAnd a <$> f e1 <*> f e2 
+--     compos f (CEOr  a e1 e2) = CEOr  a <$> f e1 <*> f e2
+--     compos f (CEWithout a e1 e2) = CEWithout a <$> f e1 <*> f e2 
+--     compos f (CEChar a c)    = pure $ CEChar a c
+--     compos f (CEVar a n)     = pure $ CEVar a n 
+--     compos f (CEAny a)       = pure $ CEAny a 
+--     compos f (CENone a)      = pure $ CENone a 
+
+-- instance ExtraInfo CExp where 
+--     info (CEPrim i _)      = i 
+--     info (CEIs i _)        = i 
+--     info (CEAnd i _ _)     = i 
+--     info (CEOr  i _ _)     = i 
+--     info (CEWithout i _ _) = i 
+--     info (CEChar i _)      = i 
+--     info (CEVar i _)       = i
 
 
+
+-- TODO: We should replace the following by one generated by this system.
 
 pprProg ds = foldDoc (\x y -> x <> text "\n\n" <> y) (map pprD ds) 
 pprD (Decl _ f ps e) = 
@@ -218,15 +218,8 @@ asBin i op [x1,x2] =
     parensWhen (i >= precAlt) $ pprExp precApp x1 <+> text op <+> pprExp precApp x2 
 
 pprExp i (EVar _ f [])   = text (show f) 
-pprExp i (EVar _ f xs)   = group $ parensWhen (i >= precApp) $ text (show f) <+> foldDoc (<+>) (map (pprExp precApp) xs)
-pprExp i (ECon _ c [])   = text (show c) 
-pprExp i (ECon _ c xs)   = group $ parensWhen (i >= precApp) $ text (show c) <+> foldDoc (<+>) (map (pprExp precApp) xs)
-pprExp i (EIf _ e1 e2 e3)= group $ text "if" <+> pprExp 0 e1 <+> text "then" 
-                                        <> nest 4 (line <> pprExp 1 e2)
-                                        <> line <> text "else" 
-                                        <> nest 4 (line <> pprExp 0 e3)
-pprExp i (EPrim _ f [])   = text (show f) 
-pprExp i (EPrim _ (Name f) xs)   = 
+
+pprExp i (EVar _ (Name f) xs)   = 
           case f of 
             "==" -> asBin i "==" xs 
             "/=" -> asBin i "==" xs 
@@ -234,8 +227,37 @@ pprExp i (EPrim _ (Name f) xs)   =
             ">=" -> asBin i ">=" xs
             "<"  -> asBin i "<" xs 
             ">"  -> asBin i ">" xs 
+            "andalso" -> h "andalso" xs
+            "orelse"  -> h "orelse" xs
+            "butnot"  -> h "butnot" xs 
             _ ->
                 group $ parensWhen (i >= precApp) $ text f <+> foldDoc (<+>) (map (pprExp precApp) xs)
+    where
+      h s [e1,e2] = 
+          parensWhen (i >= precAlt) $ 
+                               pprExp (precAlt-1) e1 <+> text ("`"++s++"`") 
+                               <+> pprExp precAlt e2
+-- pprExp i (EVar _ f xs)   = group $ parensWhen (i >= precApp) $ text (show f) <+> foldDoc (<+>) (map (pprExp precApp) xs)
+pprExp i (ECon _ c [])   = text (show c) 
+pprExp i (ECon _ c xs)   = group $ parensWhen (i >= precApp) $ text (show c) <+> foldDoc (<+>) (map (pprExp precApp) xs)
+pprExp i (EIf _ e1 e2 e3)= group $ text "if" <+> pprExp 0 e1 <+> text "then" 
+                                        <> nest 4 (line <> pprExp 1 e2)
+                                        <> line <> text "else" 
+                                        <> nest 4 (line <> pprExp 0 e3)
+-- pprExp i (EPrim _ f [])   = text (show f) 
+
+-- pprChExp i (EPrim _ f es) = 
+--     case f of 
+--       Name "andalso" | length es == 2 -> 
+--           h "andalso" (es !! 0) (es !! 1)
+--       Name "orelse"  | length es == 2 ->
+--           h "orelse"  (es !! 0) (es !! 1) 
+--       Name "butnot"  | length es == 2 ->
+--           h "butnot"  (es !! 0) (es !! 1)
+--       _ | length es == 0 ->
+--            text (show f)
+
+
 pprExp i (ESeq _ e1 e2)  = group $ parensWhen (i >= precSeq) $ 
                                   pprExp (precSeq-1) e1 </> text "<>" <+> nest 3 (pprExp (precSeq-1) e2)
 pprExp i (ELine _)       = text "line"
@@ -256,23 +278,22 @@ pprExp i (EBij _ n e)     = parensWhen (i >= precApp) $
                               text "bij" <+> text (show n) <+> pprExp precApp e
 
 pprExp i (ECharOf _ n)    = parensWhen (i >= precApp) $ 
-                                 text "charOf" <+> pprChExp precApp n 
+                                 text "charOf" <+> pprExp precApp n 
+pprExp i (EChar _ c) = text (show c)
 
 pprExp i (EInt _ j)       = text (show j)
 pprExp i (EString _ s)    = text (show s)
 
-pprChExp i (CEIs _ c) = parensWhen (i >= precApp) $ 
-                           text "is" <+> text (show c)
-pprChExp i (CEAny _)  = text "anyChar"
-pprChExp i (CENone _) = text "none"
-pprChExp i (CEPrim _ f) = text (show f)
-pprChExp i (CEAnd _ e1 e2) = parensWhen (i >= precAlt) $ 
-                               pprChExp (precAlt-1) e1 <+> text ("`andalso`") 
-                               <+> pprChExp precAlt e2
-pprChExp i (CEOr _ e1 e2)  = parensWhen (i >= precAlt) $ 
-                               pprChExp (precAlt-1) e1 <+> text ("`orelse`") 
-                               <+> pprChExp precAlt e2
-pprChExp i (CEWithout _ e1 e2) =
-    parensWhen (i >= precAlt) $ 
-               pprChExp (precAlt-1) e1 <+> text ("`butnot`") 
-                            <+> pprChExp precAlt e2
+pprExp i (EIs _ c) = parensWhen (i >= precApp) $ 
+                           text "is" <+> pprExp precApp c
+
+-- pprChExp i (CEAnd _ e1 e2) = 
+-- pprChExp i (CEOr _ e1 e2)  = parensWhen (i >= precAlt) $ 
+--                                pprChExp (precAlt-1) e1 <+> text ("`orelse`") 
+--                                <+> pprChExp precAlt e2
+-- pprChExp i (CEChar _ c)   = text (show c)
+-- pprChExp i (CEVar  _ n)   = text (show c)
+-- pprChExp i (CEWithout _ e1 e2) =
+--     parensWhen (i >= precAlt) $ 
+--                pprChExp (precAlt-1) e1 <+> text ("`butnot`") 
+--                             <+> pprChExp precAlt e2

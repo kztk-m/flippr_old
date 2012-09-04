@@ -4,7 +4,7 @@ module Typing where
 To know which arguments is either of:
 (1) input tree, which can be pattern matched, but 
     called only by variables.
-(2) context information, --which can be pattern matched--, 
+(2) context information, which can be pattern matched, 
     which cannot be pattern matched and 
     called only by context information variables or a constant.
 (3) documents, which cannot be pattern matched, 
@@ -28,12 +28,14 @@ import Control.Monad.State
 import Data.List (groupBy)
 import Data.Function (on)
 
+import Composable 
 import Syntax 
 
 data Type 
     = TyInput
     | TyContext 
-    | TyConstant 
+    | TyConstant -- it is used to ensure something must be a constant, not occuring in type env
+    | TyCharSet 
     | TyDocument 
       deriving (Show,Eq)
 
@@ -43,15 +45,47 @@ data Constraint = CEq Ty Ty
 data Ty = TyVar Int 
         | Ty    Type 
 
+-- TODO: The current error message is too bad.
+
+primitiveMapping 
+    = [ (Name n, [c,c], c) | n <- binOps ]
+      ++ [ (Name "is", [c],s) ]
+      ++ [ (Name "not", [c],c) ]
+      ++ [ (Name n, [s,s],s) | n <- binCOps ]
+      ++ [ (Name n, [],s) | n <- nullCOps ]      
+    where
+      binOps   = [ "==", "/=", "<=", ">=", "<", ">", "&&", "||"]
+      binCOps  = [ "andalso", "orelse", "butnot" ]
+      nullCOps = [ "anyChar", "none"
+                 -- From Data.Char 
+                 , "isSpace", "isAlpha", "isAlphaNum"
+                 , "isLower", "isUpper", "isPrint", "isDigit"
+                 , "isOctDigit", "isHexDigit", "isLetter", "isMark"
+                 , "isNumber", "isPunctuation", "isSymbol", "isSeparator" ]
+      c = Ty TyContext 
+      d = Ty TyDocument 
+      s = Ty TyCharSet 
+
 gatherContraint :: Prog a -> ( [(Name,[Ty],Ty)], [Constraint])
 gatherContraint prog = flip evalState 0 $
     do { fs <- mapM assignTyVars $ map head $ groupBy ((==) `on` (\(f,ps) -> f)) 
                                      [(f,ps) | Decl _ f ps e <- prog ]
-       ; c <- mapM (gatherD fs) prog 
-       ; return (fs,concat c) }
+       ; let fs' = fs ++ primitiveMapping
+       ; cs <- mapM (gatherD fs') prog 
+       ; mainC <- fromMain $ head [ (ts,t) | (f,ts,t) <- fs, f == mainFunc ]
+       ; return (fs', mainC ++ concat cs) }
     where
+      mainFunc = head $ [ f | Decl _ f _ _ <- prog ]
+
+      fromMain ([t'],t) = 
+          return [CEq t' (Ty TyInput), CEq t (Ty TyDocument)]
+      fromMain _ =
+          error $ "Main pretty-priting function ``" ++ show mainFunc 
+                   ++ "'' must take *exactly one* argument"
+
       newTyVar :: State Int Ty
       newTyVar = do { i <- get; put (i+1); return $ TyVar i }
+
       assignTyVars (f,ps) = 
           do { i  <- newTyVar 
              ; is <- mapM (\_ -> newTyVar) ps 
@@ -59,8 +93,7 @@ gatherContraint prog = flip evalState 0 $
 
       gatherD fs (Decl _ f ps e) = 
           do { let (is,i) = head $ [ (is,i) | (g,is,i) <- fs, g == f ]
-             ; cenvs <- mapM gatherP ps -- mapM (uncurry gatherP) $ zip is ps 
-             ; let (c1,envs,ts) = unzip3 cenvs 
+             ; (c1,envs,ts) <- fmap unzip3 $ mapM gatherP ps 
              ; (c2,t)     <- gatherE fs (concat envs) e
              ; return $ zipWith CEq ts is ++ (CEq t i : concat c1 ++ c2) }
 
@@ -68,16 +101,22 @@ gatherContraint prog = flip evalState 0 $
                               ; return ([], [(x,j)], j) }
       gatherP (PWild _)  = return ([],[], Ty TyInput) 
       gatherP (PCon _ x ps) = 
-          do { -- j <- newTyVar 
-             ; cenvs <- mapM gatherP ps 
-             ; let (cs,envs,ts) = unzip3 cenvs 
-             -- ; return ( Cp j : map Cp ts ++ concat cs,
-             --            concat envs, 
-             --            j ) 
-             ; return ( zipWith CEq ts (cycle [Ty TyInput]) ++ concat cs,
-                        concat envs, 
-                        Ty TyInput  )
-             }
+          do { j <- newTyVar 
+             ; (cs,envs,ts) <- fmap unzip3 $ mapM gatherP ps 
+             ; let cont = zipWith CEq ts (cycle [j]) ++ concat cs 
+             ; return (cont, concat envs, j) }
+
+
+          -- do { -- j <- newTyVar 
+          --    ; cenvs <- mapM gatherP ps 
+          --    ; let (cs,envs,ts) = unzip3 cenvs 
+          --    -- ; return ( Cp j : map Cp ts ++ concat cs,
+          --    --            concat envs, 
+          --    --            j ) 
+          --    ; return ( zipWith CEq ts (cycle [Ty TyInput]) ++ concat cs,
+          --               concat envs, 
+          --               Ty TyInput  )
+          --    }
 
       gatherE fs env (EVar _ f es) =
           case lookup f env of 
@@ -111,8 +150,12 @@ gatherContraint prog = flip evalState 0 $
                         Ty TyDocument ) }
       gatherE fs env (EText _ e) =
           do { (c,t) <- gatherE fs env e 
-             ; return ( CEq t (Ty TyConstant):c,
+             ; return ( f t c,
                         Ty TyDocument ) }
+          where
+            f (Ty TyConstant) c = c
+            f (Ty TyContext)  c = c
+            f j               c = CEq j (Ty TyContext): c 
       gatherE fs env (EAltL _ e1 e2) =
           do { (c1,t1) <- gatherE fs env e1 
              ; (c2,t2) <- gatherE fs env e2 
@@ -123,8 +166,10 @@ gatherContraint prog = flip evalState 0 $
              ; (c2,t2) <- gatherE fs env e2 
              ; return ( CEq t1 (Ty TyDocument): CEq t2 (Ty TyInput) : c1 ++ c2, 
                         Ty TyDocument ) }
-      gatherE fs env (ECharOf _ _) = return ([], Ty TyDocument)
-
+      gatherE fs env (ECharOf _ e) = 
+          do { (c,t) <- gatherE fs env e -- variables occurring in e must be of TyContext 
+             ; return (CEq t (Ty TyCharSet):c, Ty TyDocument)}
+      
       gatherE fs env (EBij _ n e) = 
           do { (c,t) <- gatherE fs env e 
              ; return ( CEq t (Ty TyInput): c, Ty TyInput) }
@@ -146,28 +191,48 @@ gatherContraint prog = flip evalState 0 $
              ; return $ ( CEq t1 (Ty TyContext) : CEq t2 t3 : c1 ++ c2 ++ c3, 
                           t2 ) }
 
-      gatherE fs env (EPrim _ (Name n) es) =
-          do { (cs,ts) <- fmap unzip $ mapM (gatherE fs env) es 
-             ; let ty_u = ([Ty TyContext],Ty TyContext) 
-             ; let ty_b = ([Ty TyContext,Ty TyContext],Ty TyContext) 
-             ; let (is,i) =
-                       case n of 
-                         "=="  -> ty_b 
-                         "/="  -> ty_b 
-                         "<="  -> ty_b 
-                         ">="  -> ty_b 
-                         "<"   -> ty_b 
-                         ">"   -> ty_b
-                         "&&"  -> ty_b 
-                         "||"  -> ty_b 
-                         "not" -> ty_u 
-                         _     -> error $ "Unknown primitive function: " ++ n 
-               ; return ( zipWith f ts is ++ concat cs, 
-                                  i )
-             }
-          where f (Ty TyConstant) j =
-                    CEq (Ty TyContext) j 
-                f i j = CEq i j 
+
+      gatherE fs env (EChar _ c) = return ([],Ty TyConstant)
+      -- gatherE fs env (EPrim _ (Name n) es) =
+      --     do { (cs,ts) <- fmap unzip $ mapM (gatherE fs env) es 
+      --        ; let ty_u  = ([Ty TyContext],Ty TyContext) 
+      --        ; let ty_b  = ([Ty TyContext,Ty TyContext],Ty TyContext) 
+      --        ; let cs_b  = ([Ty TyCharSet,Ty TyCharSet],Ty TyCharSet)
+      --        ; let cs_is = ([Ty TyContext],Ty TyCharSet)
+      --        ; let cs_null = ([], Ty TyCharSet)
+      --        ; let (is,i) =
+      --                  case n of 
+      --                    "=="  -> ty_b 
+      --                    "/="  -> ty_b 
+      --                    "<="  -> ty_b 
+      --                    ">="  -> ty_b 
+      --                    "<"   -> ty_b 
+      --                    ">"   -> ty_b
+      --                    "&&"  -> ty_b 
+      --                    "||"  -> ty_b 
+      --                    "not" -> ty_u 
+      --                    "is"  -> cs_is 
+      --                    "andalso" -> cs_b 
+      --                    "orelse"  -> cs_b 
+      --                    "butnot"  -> cs_b 
+      --                    "anyChar" -> cs_null 
+      --                    "none"    -> cs_null 
+      --                    _     -> error $ "Unknown primitive function: " ++ n 
+      --          ; return ( zipWith f ts is ++ concat cs, 
+      --                             i )
+      --        }
+      --     where f (Ty TyConstant) j =
+      --               CEq (Ty TyContext) j 
+      --           f i j = CEq i j 
+
+      -- gatherCE env (CEVar _ x) =
+      --     case lookup x of
+      --       Just t ->
+      --           [CEq t (Ty TyContext)]
+      --       Nothing ->
+      --           error $ "No such a function or variable: " ++ show x
+      -- gatherCE env e = 
+      --     composFold (gatherCE env) e 
 
                  
     

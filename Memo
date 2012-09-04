@@ -7,40 +7,16 @@ You can make an HTML-version of the memo by using the following command.
 
 TODO lists
 ----------
-  * Is it possible to define a function like:
- 
-        blockCommentGen open close = text open <> blockCommentIn open close <> text clos e;
-        blockCommentIn open close =
-                                text "";
-                                <+ safeChar open close <> blockCommentIn open close;
-                                <+ notStarting open  <> blockCommentIn open close;
-                                <+ notStarting close <> blockCommentIn open close;
-                                <+ text open <> blockCommentIn open close <> text close <> blockCommentIn open close;
-        safeChar (o:os) (c:cs) = charOf (anyChar `butnot` (is o `orelse` is c)) ;
-        notStarting (c:cs)   = charOf (is c) <> notStringWork c cs; 
-        notStartingWork c []     = charOf (anyChar `butnot` is c);
-        notStartingWork c (d:ds) = charOf (anyChar `butnot` is c) <+ charOf (is c) <> notStartingWork d ds;
+  * It is possible to declare that 
+      "strings are in alpha, alphaNum+ but not any of keywords."
 
-    Note that `blockCommentIn` just prints "" and `blockCommentGen` prints
-    `open ++ close` in pretty printing.
+    I know that we can compute G &cap; R and G \ R for regular R,
+    but the resulting grammar is at worst |R|^2-time bigger than the original. 
 
-    Currently, this kind of program is not allowed because of the two reasons.
-
-      * The current system prohibits pattern matching on "contextual information" parts.
-        But, essetially we can allow this because it does not violate the finiteness   
-        of the "contextual information"s.
-
-      * The current system restricts some operators must take an constant.
-        But, this restriction is also not essential; contextual information should 
-        be allowed. Recall that they are eliminted to constant or something after
-        desugaring. 
-
-    Can we change the current type inference system as follows?
-
-      * Allow pattern-matching contextual-information. Thus, matching only ensures
-        that its introducing variable has the same sort as the pattern.
-        Then, we ensure that Doc is not pattern matched by post-process. 
-
+    The conversion itself is simple, but should we implement it?
+    
+    Can we provide a way to write "regular grammar" so that users can 
+    perform any of boolean operations on it?
 
   * Is it possible to write pretty pretter for this system by using 
     this system? 
@@ -57,7 +33,7 @@ TODO lists
         They cannot be pattern matched. 
 
       * Context represents the contextual information.
-        They cannot be pattern matched, and more over
+        They can be pattern matched, and more over
         any argument of this type of a function must be variable or 
         a constant. 
 
@@ -95,6 +71,47 @@ In Future Release?
 
 Done
 ----
+
+  * Is it possible to define a function like:
+ 
+        blockCommentGen open close = text open <> blockCommentIn open close <> text clos e;
+        blockCommentIn open close =
+                 text "";
+                 <+ safeChar open close <> blockCommentIn open close
+                 <+ notStarting open  <> blockCommentIn open close
+                 <+ notStarting close <> blockCommentIn open close
+                 <+ text open <> blockCommentIn open close <> text close
+                          <> blockCommentIn open close;
+        safeChar (o:os) (c:cs) = charOf (anyChar `butnot` (is o `orelse` is c)) ;
+        notStarting (c:[]) 
+            = charOf (anyChar `butnot` is c);
+        notStarting (c:d:ds)
+            = charOf (is c) <> notStartingWork d ds; 
+        notStartingWork c []
+            = charOf (anyChar `butnot` is c);
+        notStartingWork c (d:ds)
+            = charOf (anyChar `butnot` is c) <+ charOf (is c) <> notStartingWork d ds;
+
+    Note that `blockCommentIn` just prints "" and `blockCommentGen` prints
+    `open ++ close` in pretty printing.
+
+    Currently, this kind of program is not allowed because of the two reasons.
+
+      * The current system prohibits pattern matching on "contextual information" parts.
+        But, essetially we can allow this because it does not violate the finiteness   
+        of the "contextual information"s.
+
+      * The current system restricts some operators must take an constant.
+        But, this restriction is also not essential; contextual information should 
+        be allowed. Recall that they are eliminted to constant or something after
+        desugaring. 
+
+    Can we change the current type inference system as follows?
+
+      * Allow pattern-matching contextual-information. Thus, matching only ensures
+        that its introducing variable has the same sort as the pattern.
+        Then, we ensure that Doc is not pattern matched by post-process. 
+
 
   * Allow _ in patten 
   

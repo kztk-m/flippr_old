@@ -203,20 +203,18 @@ codeGenParse (mainFunc, prog) =
             conv (PPCon c ps) = parens $ text (show c) <+> (foldDoc (<+>) $ map conv ps)
       
           
-pprChE i (PChAny)    = text "anyChar" 
-pprChE i (PChNone)   = text "none" 
-pprChE i (PChPrim f) = text (show f) 
-pprChE i (PChIs c)   = parensWhen (i >= 3) $ text "is" <+> text (show c)
-pprChE i (PChAnd x y)
+pprChE i (PChPrim f []) = text (show f) 
+pprChE i (PChPrim (Name "andalso") [x,y]) 
     = parensWhen (i >= 2) $
        pprChE 1 x <+> text "`andalso`" <+> pprChE 2 y 
-pprChE i (PChOr x y)
+pprChE i (PChPrim (Name "orelse") [x,y]) 
     = parensWhen (i >= 2) $
        pprChE 1 x <+> text "`orelse`" <+> pprChE 2 y 
-pprChE i (PChWithout x y)
+pprChE i (PChPrim (Name "butnot") [x,y]) 
     = parensWhen (i >= 2) $
        pprChE 1 x <+> text "`butnot`" <+> pprChE 2 y       
- 
+pprChE i (PChIs c)   = parensWhen (i >= 3) $ text "is" <+> text (show c)
+pprChE i p = error $ show p
 
 -- codeGenParse' :: (Name, ParseProg) -> String 
 -- codeGenParse' (mainFunc,prog) = 
