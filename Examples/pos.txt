@@ -4,8 +4,8 @@ ppr i d x = manyParens (ppr' i d x);
 ppr' i d (ExVar _ x) = x @@ alphabets;
 ppr' i d (ExInt _ x) = bij a2i x @@ numbers;
 ppr' i d (ExLet _ x e1 e2) = parensIf (d == L) $ 
-    group $ text "let" <>+ x @@ alphabets <>* text "=" <>* ppr 0 R e1 <>
-            line <> text "in" <>+ nest 3 (ppr 0 R e2);
+    group $ text "let" <> spaces1 <> x @@ alphabets <> spaces <> text "=" <> spaces1 <> ppr 0 R e1 <>
+            line <> text "in" <> spaces1 <> nest 3 (ppr 0 R e2);
 ppr' i d (ExSub _ e1 e2) = parensIf (i >= 1) $ 
     group $ ppr 0 L e1 <> line0 <> text "-" <> spaces1' <> ppr 1 R e2;
 

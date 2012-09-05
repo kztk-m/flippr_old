@@ -1,11 +1,15 @@
 -- Similar to comment.txt, but doen in more "smart" way.
+
 pprMain [] = cspaces;
 pprMain (s : x) = cspaces <> p s x <> cspaces;
 
 p s []     = pprInt s;
 p s (a:x)  = pprInt s <> cspaces <> p a x ; 
 
-pprInt s = bij a2i s @@ numbers;
+-- 
+-- text x = text (x @@ anystring)
+--
+pprInt s = bij i2a s @@ numbers;
 
 cspaces = text "" <+ ((comment <+ space) <> cspaces) ;
 comment = lineComment <+ blockCommentGen "{-" "-}";

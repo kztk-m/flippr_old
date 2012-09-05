@@ -19,8 +19,8 @@ data E = Int Int
        | One
        | Zero deriving (Show, Typeable, Eq) 
 
-a2i :: Bij Int String 
-a2i = Bij (show :: Int -> String) (read :: String -> Int)
+i2a :: Bij Int String 
+i2a = Bij (show :: Int -> String) (read :: String -> Int)
 
 data Ex a = ExVar a String 
           | ExInt a Int 

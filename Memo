@@ -7,6 +7,70 @@ You can make an HTML-version of the memo by using the following command.
 
 TODO lists
 ----------
+
+  * Chaneg the syntax:
+   
+
+         x @@ stringset -> text (x @@ stringset)
+
+
+    Now, text x is a syntax sugar for text (x @@ anyString)
+
+    But, how can we specify stringSet?
+
+
+         -- syntax for stringSet 
+ 
+         data Reg = ReChar Char
+                  | ReThen Reg Reg          -- "followed by" Relation
+                  | ReOr   Reg Reg          -- Choice
+                  | ReRep  Reg              -- Kleene Star
+                  | ReEps                   -- Empty Sequence (unit of ReThen)
+                  | ReNull                  -- Empty Set (unit of ReOr)
+                  | ReAnd  Reg Reg 
+                  | ReNot  Reg              -- Complimentation
+                  | ReCharOf (Char -> Bool) -- is it possible to include it?
+
+         -- Tree Automatom 
+         ...
+
+         compile :: Reg -> Automaton 
+         ...
+
+         toCFG :: Automaton -> ParseExp        
+         ...
+
+
+    Fancy syntax?
+    
+         (re "[A-Z]*[a-z]" \\ re "A|B|D") `union` re "ABFE"
+
+  * Candidates?
+    - Pretty2Parse 
+    - InvPpr 
+    - FliPP 
+    - FliPpr 
+
+    Pretty is important!!
+    Emphasis on "inverting", not "bidirectional".
+
+    *"FliPpr: A Prettier Invertible Printing System"*
+  
+  * Story?
+       * Needs of a pretty-printer and a parser
+       * Overview: 
+           * whole picture with example 
+           * Core System
+       * Language 
+          * Syntax 
+          * Semantics
+       * Typing 
+       * Translation to Core System 
+       * Evaluation or Discussion 
+       * Related Work 
+       * Conclusion
+       
+
   * It is possible to declare that 
       "strings are in alpha, alphaNum+ but not any of keywords."
 
@@ -17,6 +81,7 @@ TODO lists
     
     Can we provide a way to write "regular grammar" so that users can 
     perform any of boolean operations on it?
+
 
   * Is it possible to write pretty pretter for this system by using 
     this system? 

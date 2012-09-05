@@ -17,8 +17,8 @@ import Syntax
     "="      { Sym _ "="  }
 
     "<>"     { Sym _ "<>" }
-    "<>*"    { Sym _ "<>*" }
-    "<>+"    { Sym _ "<>+" }
+    -- "<>*"    { Sym _ "<>*" }
+    -- "<>+"    { Sym _ "<>+" }
 
     "group"  { Ident _ "group" }
     "line"   { Ident _ "line" }
@@ -96,7 +96,7 @@ Pat : ident               { PVar (mTT $1 $1) (Name $ str $1) }
                               [x] -> x 
                               xs -> PCon  (mTT $1 $3) (Name $ replicate (length xs) ',') xs }
     | "[" "]"             { PCon (m $1 $2) (Name "Nil") [] }
---    | "[" CPats "]"       { foldr (\x y -> PCon (mergeRange (info x) (info y)) (Name "Cons") [x,y]) (PCon (mTT $1 $3) (Name "Nil") []) $2 }
+
 
 LPat : Pat ":" LPat1 { PCon (mergeRange (info $1) (info $3)) (Name "Cons") [$1,$3] }
 
@@ -116,9 +116,8 @@ CPats : Pat "," CPats { $1 : $3 }
 Exp : ident ZAtoms "$" Exp            { EVar (mTE $1 $4) (Name (str $1)) ($2++[$4]) }
     | "nest" Atom "$" Exp             { ENest (mTE $1 $4) $2 $4 } 
     | "text" "$"   Exp                { EText (mTE $1 $3) $3 }
+    | "text" "$"   App "@@" RegEx     { EReify (m $1 $5) $5 $3 }
     | "group" "$"  Exp                { EGroup (mTE $1 $3) $3 }
---    | "reify" Atom "$" Exp            { EReify (mTE $1 $4) $2 $4 }
---    | "not" "$" Exp                   { EPrim (mTE $1 $3) (Name "not") [$3] }
     | "if" Exp "then" Exp "else" Exp  { EIf (mTE $1 $6) $2 $4 $6 }
     | "bij" ident "$" Exp             { EBij (mTE $1 $4) (Name (str $2)) $4 }
     | BinTop                          { $1 }
@@ -126,47 +125,44 @@ Exp : ident ZAtoms "$" Exp            { EVar (mTE $1 $4) (Name (str $1)) ($2++[$
 BinTop : BinTop bq ident bq Cond    { EVar (m $1 $5) (Name (str $3))  [$1,$5] }
        | Cond                           { $1 } 
  
-Cond : Ann "==" Ann    { EVar (mEE $1 $3) (Name "==") [$1,$3] }
-     | Ann "<=" Ann    { EVar (mEE $1 $3) (Name "<=") [$1,$3] }
-     | Ann "/=" Ann    { EVar (mEE $1 $3) (Name "/=") [$1,$3] }
-     | Ann ">=" Ann    { EVar (mEE $1 $3) (Name ">=") [$1,$3] }
-     | Ann "<"  Ann    { EVar (mEE $1 $3) (Name "<")  [$1,$3] }
-     | Ann ">"  Ann    { EVar (mEE $1 $3) (Name ">")  [$1,$3] }
+Cond : App "==" App    { EVar (mEE $1 $3) (Name "==") [$1,$3] }
+     | App "<=" App    { EVar (mEE $1 $3) (Name "<=") [$1,$3] }
+     | App "/=" App    { EVar (mEE $1 $3) (Name "/=") [$1,$3] }
+     | App ">=" App    { EVar (mEE $1 $3) (Name ">=") [$1,$3] }
+     | App "<"  App    { EVar (mEE $1 $3) (Name "<")  [$1,$3] }
+     | App ">"  App    { EVar (mEE $1 $3) (Name ">")  [$1,$3] }
      | ACond "||" Cond { EVar (mEE $1 $3) (Name "||") [$1,$3] }
      | ACond           { $1 }
 
-ACond : Ann "&&" ACond { EVar (mEE $1 $3) (Name "&&") [$1,$3] }
+ACond : App "&&" ACond { EVar (mEE $1 $3) (Name "&&") [$1,$3] }
       | Alt            { $1 }
 
 
 Alt : Seq "<+" Alt { EAltL (mEE $1 $3) $1 $3 }
     | Seq          { $1 } 
 
-Seq : Ann "<>" Seq  { ESeq (mEE $1 $3) $1 $3 }
-    | Ann "<>*" Seq { let i = (mEE $1 $3) in ESeq i $1 (ESeq i (EVar i (Name "spaces")  []) $3) }
-    | Ann "<>+" Seq { let i = (mEE $1 $3) in ESeq i $1 (ESeq i (EVar i (Name "spaces1") []) $3) }
-    | Ann           { $1 } 
+Seq : App "<>" Seq  { ESeq (mEE $1 $3) $1 $3 }
+    -- | App "<>*" Seq { let i = (mEE $1 $3) in ESeq i $1 (ESeq i (EVar i (Name "spaces")  []) $3) }
+    -- | App "<>+" Seq { let i = (mEE $1 $3) in ESeq i $1 (ESeq i (EVar i (Name "spaces1") 
+--                                                                         []) $3) }
+    | App           { $1 } 
 
-Ann : App "@@" App       { EReify (mEE $1 $3) $3 $1 }
-    | App                { $1 } 
+-- Ann : App "@@" App       { EReify (mEE $1 $3) $3 $1 }
+--     | App                { $1 } 
 
 App : ident  Atoms       { EVar (mTE $1 (last $2)) (Name (str $1)) $2 } 
     | cident Atoms       { ECon (mTE $1 $ last $2) (Name (str $1)) $2 }
     | "nest" Atom Atom   { ENest (mTE $1 $3) $2 $3 }
     | "text" Atom        { EText (mTE $1 $2) $2 } 
+    | "text" "(" App "@@" RegEx ")" { EReify (m $1 $6) $5 $3}
     | "group" Atom       { EGroup (mTE $1 $2) $2 } 
---    | "reify" Atom Atom  { EReify (mTE $1 $3) $2 $3 }
---    | "not"   Atom       { EPrim (mTE $1 $2) (Name "not") [$2] }
     | "charOf" Atom      { ECharOf (m $1 $2) $2 }
     | "bij" ident Atom   { EBij (mTE $1 $3) (Name (str $2)) $3 }
---    | "is" Atom          { EPrim (m $1 $2) (Name "is") [$2] }
     | Atom               { $1 }
 
 Atom : ident       { EVar (mTT $1 $1) (Name $ str $1) [] }
      | cident      { ECon (mTT $1 $1) (Name $ str $1) [] }
      |  "line"     { ELine (mTT $1 $1) }
---     |  "none"     { EPrim (info $1) (Name "none") [] }
---     |  "anyChar"  { EPrim (info $1) (Name "anyChar") [] }
      | char        { EChar (info $1) (char $1) }
      | "(" CExps ")" { case $2 of { [] -> ECon (mTT $1 $3) (Name "()") []
                                   ; [x] -> x
@@ -183,7 +179,7 @@ Atoms : Atom Atoms { $1 : $2 }
 ZAtoms : Atoms { $1 }
        |       { [] } 
 
-
+RegEx : Atom { $1 } -- FIXME
 
 {
 num (Number _ n) = n 

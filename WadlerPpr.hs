@@ -6,9 +6,11 @@ module WadlerPpr
     )
     where 
 
+import Data.Monoid 
+
 infixr 5 :<|>
 infixr 6 :<>
-infixr 6 <>
+-- infixr 6 <>
 
 data Doc = NIL
          | Doc :<> Doc
@@ -21,8 +23,12 @@ data DOC = Nil
          | Text String DOC 
          | Line Int  DOC
 
+instance Monoid Doc where 
+    mappend = (:<>)
+    mempty  = NIL 
+
 nil      = NIL 
-x <> y   = x :<> y 
+-- x <> y   = x :<> y 
 nest i x = NEST i x
 text s   = TEXT s 
 line     = LINE 
