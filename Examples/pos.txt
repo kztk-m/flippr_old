@@ -1,10 +1,13 @@
 pprMain x = spaces <> ppr 0 R x <> spaces;
 
+ident  = re "[a-z][A-Za-z0-9']*#let#in";
+number = re "[0-9]+|0x[0-9a-fA-F]+";
+
 ppr i d x = manyParens (ppr' i d x);
-ppr' i d (ExVar _ x) = x @@ alphabets;
-ppr' i d (ExInt _ x) = bij a2i x @@ numbers;
+ppr' i d (ExVar _ x) = text (x @@ ident);
+ppr' i d (ExInt _ x) = text (bij i2a x @@ number);
 ppr' i d (ExLet _ x e1 e2) = parensIf (d == L) $ 
-    group $ text "let" <> spaces1 <> x @@ alphabets <> spaces <> text "=" <> spaces1 <> ppr 0 R e1 <>
+    group $ text "let" <> spaces1 <> text (x @@ ident) <> spaces <> text "=" <> spaces1 <> ppr 0 R e1 <>
             line <> text "in" <> spaces1 <> nest 3 (ppr 0 R e2);
 ppr' i d (ExSub _ e1 e2) = parensIf (i >= 1) $ 
     group $ ppr 0 L e1 <> line0 <> text "-" <> spaces1' <> ppr 1 R e2;

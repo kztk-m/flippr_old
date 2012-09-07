@@ -1,7 +1,6 @@
 module CodeGen.Haskell where 
 
 -- Code Generator for Haskell 
-import Syntax
 
 import WadlerPpr 
 
@@ -10,8 +9,10 @@ import Data.Maybe
 
 import qualified Data.Set as S 
 
-import Inverter 
-
+import Name 
+import Syntax
+import ParserSyntax 
+import qualified CharSet as CS
 
 codeGen :: Prog a -> (Name,ParseProg) -> String 
 codeGen ppr parser = 
@@ -27,6 +28,8 @@ codeGen ppr parser =
                    "import qualified WadlerPpr as W",
                    "import TDParser hiding (text, charOf, parsedString)", 
                    "import qualified TDParser as T (text, charOf, parsedString)", 
+                   "import qualified CharSet as  CS (member, CharSet(..))",
+                   "import RegularGrammar (re, intersect, union, (\\\\))",
                    "",
                    "import Util (charOf, (@@), (<+), bij, andalso, orelse, butnot, is, anyChar, none)",
                    "import qualified Util as U"]
@@ -164,10 +167,27 @@ codeGenParse (mainFunc, prog) =
                               <+> tupleName (freeVars p2) <+> text "->" 
                             <> tupleName (snub $ freeVars p1 ++ freeVars p2)) <+> text "<$>"
                    <> nest 4 (line <> pprP1 p1 <+> text "<*>" <+> pprP1 p2)
-      pprF FIgnore [p] = group $ parens $ 
+
+      pprF FIgnore [p] = 
+          group $ parens $ 
                 text "U.ignoreU" <+> text "<$>" <> nest 4 (line <> pprP1 p)
+
+      pprF SEmpty  [p] = 
+          group $ parens $
+                text "(\\_ -> [])" <+> text "<$>" <> nest 4 (line <> pprP1 p)
+
+      pprF SAppend [p1,p2] = 
+          group $ parens $ 
+                text "(++)" <+> text "<$>" <> nest 4 (line <> pprP1 p1 <+> text "<*>" <+> pprP1 p2)
+
+      pprF SSingle [p] = 
+          group $ parens $
+                text "(:[])" <+> text "<$>" <> nest 4 (line <> pprP1 p)           
+
       pprF (FAssignS n)  [p] = parens $ pprP p 
+
       pprF (FAssignF ns) [p] = parens $ pprP p 
+
       pprF (FBij f) [p] = group $ parens $ 
           let fvs = freeVars p 
           in case fvs of 
@@ -214,7 +234,11 @@ pprChE i (PChPrim (Name "butnot") [x,y])
     = parensWhen (i >= 2) $
        pprChE 1 x <+> text "`butnot`" <+> pprChE 2 y       
 pprChE i (PChIs c)   = parensWhen (i >= 3) $ text "is" <+> text (show c)
+pprChE i (PChIn (CS.CharSet cs)) = 
+    parensWhen (i >= 3) $ text "flip CS.member" <+>
+         parens (text "CS.CharSet" <+> text (show cs) <+> text "{-" <+> text (show (CS.CharSet cs)) <+> text "-}" )
 pprChE i p = error $ show p
+
 
 -- codeGenParse' :: (Name, ParseProg) -> String 
 -- codeGenParse' (mainFunc,prog) = 

@@ -16,11 +16,13 @@ import Control.Applicative
 import Composable 
 import WadlerPpr 
 
+import Name 
 
 data SourceRange
     = SourceRange 
       (Int,Int,Int) -- Start 
       (Int,Int,Int) -- End 
+      deriving (Eq,Ord)
 
 instance Show SourceRange where
     show (SourceRange (off1,l1,c1) (off2,l2,c2)) 
@@ -32,11 +34,6 @@ instance Show SourceRange where
 
 mergeRange (SourceRange s1 _) (SourceRange _ e2) = SourceRange s1 e2  
     
-
-newtype Name = Name String deriving (Eq,Ord,Typeable)
-          
-instance Show Name where 
-    show (Name s) = s 
 
 class ExtraInfo f where 
     info :: f a -> a 
@@ -85,6 +82,7 @@ data Exp a
     | EChar a Char        -- For is or obtained by matching 
     -- Char set expression 
     | EIs a (Exp a)       -- Char testing expression 
+    --- | ERE a String
 
       deriving (Show, Functor, Foldable, Traversable, Eq, Ord) 
 
@@ -107,6 +105,7 @@ instance Composable (Exp a) where
     compos f (EString a s)    = pure $ EString a s 
     compos f (EChar a s)      = pure $ EChar a s 
     compos f (EIs a e)        = EIs a <$> f e 
+    --- compos f (ERE a s)        = pure $ ERE a s
 
 -- Retreive "additional information"
 instance ExtraInfo Exp where 
@@ -127,6 +126,23 @@ instance ExtraInfo Exp where
     info (EString a _)  = a
     info (EChar a _)    = a 
     info (EIs a _)      = a 
+    -- info (ERE a _)      = a 
+
+-- data RegEx a = REp     a String              -- e.g., re "[A-Z]"
+--              | REOr    a (RegEx a) (RegEx a) -- e.g., e1 `union` e2 
+--              | RESub   a (RegEx a) (RegEx a) -- e.g., e1 \\ e2 
+--              | REAnd   a (RegEx a) (RegEx a) -- e.g., e1 `intersect` e2
+--              | REThen  a (RegEx a) (RegEx a) -- e.g., e1 <> e2 
+--              | RERep   a (RegEx a)           -- e.g., repeat a
+--                deriving (Show,Functor,Eq,Ord,Foldable,Traversable)
+
+-- instance ExtraInfo RegEx where 
+--     info (REp a _)      = a 
+--     info (REOr  a _ _)  = a 
+--     info (RESub a _ _)  = a 
+--     info (REAnd a _ _)  = a 
+--     info (REThen a _ _) = a 
+--     info (RERep a _)    = a
 
 funcs :: Prog a -> [Name]
 funcs decls = S.toList $ S.fromList $ concatMap funcsD decls
@@ -214,22 +230,27 @@ pprPat (PCon _ c ps)         = parens (text (show c) <+>
 
 parensWhen b d = if b then parens d else d 
                  
-asBin i op [x1,x2] = 
-    parensWhen (i >= precAlt) $ pprExp precApp x1 <+> text op <+> pprExp precApp x2 
+asBin j i op [x1,x2] b = 
+    let l = if b < 0 then -1 else 0 
+        r = if b > 0 then -1 else 0 
+    in parensWhen (i >= j) $ pprExp (j+1) x1 <+> text op <+> pprExp (j+1) x2 
 
 pprExp i (EVar _ f [])   = text (show f) 
 
 pprExp i (EVar _ (Name f) xs)   = 
           case f of 
-            "==" -> asBin i "==" xs 
-            "/=" -> asBin i "==" xs 
-            "<=" -> asBin i "<=" xs 
-            ">=" -> asBin i ">=" xs
-            "<"  -> asBin i "<" xs 
-            ">"  -> asBin i ">" xs 
+            "==" -> asBin precAlt i "==" xs 0
+            "/=" -> asBin precAlt i "==" xs 0
+            "<=" -> asBin precAlt i "<=" xs 0 
+            ">=" -> asBin precAlt i ">=" xs 0
+            "<"  -> asBin precAlt i "<" xs 0
+            ">"  -> asBin precAlt i ">" xs 0 
             "andalso" -> h "andalso" xs
             "orelse"  -> h "orelse" xs
             "butnot"  -> h "butnot" xs 
+            "union"   -> h "union" xs
+            "intersect" -> h "intersect" xs 
+            "\\\\" -> asBin precAlt i "\\\\" xs (-1) 
             _ ->
                 group $ parensWhen (i >= precApp) $ text f <+> foldDoc (<+>) (map (pprExp precApp) xs)
     where
@@ -272,7 +293,7 @@ pprExp i (EAltL _ e1 e2) = parensWhen (i >= precAlt) $ group $
                                  pprExp (precAlt-1) e1 </> text "<+" </> pprExp (precAlt-1) e2 
                                         
 pprExp i (EReify _ e1 e2) = parensWhen (i >= precAlt) $ group $ 
-                                 pprExp precAnn e2 <+> text "@@" <+> pprExp precAnn e1
+                                 pprExp precAnn e2 <+> text "@@" <+> pprExp precApp e1
 
 pprExp i (EBij _ n e)     = parensWhen (i >= precApp) $ 
                               text "bij" <+> text (show n) <+> pprExp precApp e
@@ -286,6 +307,27 @@ pprExp i (EString _ s)    = text (show s)
 
 pprExp i (EIs _ c) = parensWhen (i >= precApp) $ 
                            text "is" <+> pprExp precApp c
+
+-- pprExp i (ERE _ s) = parensWhen (i >= precApp) $ 
+--                            text "re" <+> text (show s)
+
+-- pprRegEx i (REOr _ e1 e2) = 
+--     parensWhen (i >= precAlt) $ group $
+--        pprRegEx (precAlt-1) e1 </> text "`union`" </> pprRegEx precAlt e2 
+-- pprRegEx i (REAnd _ e1 e2) = 
+--     parensWhen (i >= precAlt) $ group $
+--        pprRegEx (precAlt-1) e1 </> text "`intersect`" <+> pprRegEx precAlt e2 
+-- pprRegEx i (RESub _ e1 e2) = 
+--     parensWhen (i >= precAlt) $ group $
+--        pprRegEx (precAlt-1) e1 </> text "\\\\" <+> pprRegEx precAlt e2 
+-- pprRegEx i (REThen _ e1 e2) = 
+--     parensWhen (i >= precSeq) $ group $
+--        pprRegEx (precSeq-1) e1 </> text "<>" <+> pprRegEx precSeq e2 
+-- pprRegEx i (RERep _ e) =
+--     parensWhen (i >= precApp) $ group $ 
+--        pprRegEx precApp e
+
+
 
 -- pprChExp i (CEAnd _ e1 e2) = 
 -- pprChExp i (CEOr _ e1 e2)  = parensWhen (i >= precAlt) $ 

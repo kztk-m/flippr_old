@@ -9,7 +9,7 @@ p s (a:x)  = pprInt s <> cspaces <> p a x ;
 -- 
 -- text x = text (x @@ anystring)
 --
-pprInt s = bij i2a s @@ numbers;
+pprInt s = text (bij i2a s @@ re "[0-9]+");
 
 cspaces = text "" <+ ((comment <+ space) <> cspaces) ;
 comment = lineComment <+ blockCommentGen "{-" "-}";

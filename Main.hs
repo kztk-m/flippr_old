@@ -18,6 +18,7 @@ import Desugar
 
 import qualified TDParser as P 
 
+-- FIXME: "spaces" operators should not be defined in the file.
 predefinedFunctions = 
     unlines ["nil = text \"\";"
             ,"spaces  = nil <+ spaces1;" 
@@ -29,9 +30,7 @@ predefinedFunctions =
             ,"manyParens d = d <+ parens (manyParens d);"
             ,"brackets d = text \"[\" <> spaces <> d <> spaces <> text \"]\";"
             ,"braces d = text \"{\" <> spaces <> d <> spaces <> text \"}\";"
-            ,"angles d = text \"<\" <> spaces <> d <> spaces <> text \">\";"
-            ,"numbers   = charOf isNumber <> (nil <+ numbers);"
-            ,"alphabets = charOf isAlpha <> (nil <+ alphabets);"]
+            ,"angles d = text \"<\" <> spaces <> d <> spaces <> text \">\";"]
 
 
 showType (n,ts,t) =
@@ -41,6 +40,7 @@ showType (n,ts,t) =
           showT (TyDocument) = "Doc"
           showT (TyContext)  = "Cond"
           showT (TyCharSet)  = "CharSet" 
+          showT (TyReg)      = "StringSet"
 
 usage = 
     do progName <- getProgName 
@@ -54,11 +54,11 @@ main = do { args <- getArgs
           ; let origProgram = parseProg code 
           ; let program = origProgram ++ parseProg predefinedFunctions 
           ; let tys  = typing program
-          ; let coreProgram = fst $ desugar (forgetLayout program, tys)
+          ; let (coreProgram, coreTys) = desugar (forgetLayout program, tys)
           ; let isOriginal (f,_,_) = f `elem` [ f | Decl _ f _ _ <- origProgram ]
           ; trace (pretty 80 $ 
                 foldDoc (</>) $ map (text . showType) $ filter isOriginal tys) (return ())
           ; trace ("=== Desugared Result ===\n" ++ codeGenPpr (coreProgram)) (return ())
           ; putStrLn $ "import Examples.Defs\n"
-                        ++ (codeGen program (invert coreProgram))
+                        ++ (codeGen program (invert coreProgram coreTys))
           }

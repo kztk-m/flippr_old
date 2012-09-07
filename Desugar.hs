@@ -20,6 +20,7 @@ import Data.Function
 import WadlerPpr 
 
 import Typing 
+import Name 
 import Syntax 
 
 import Composable 

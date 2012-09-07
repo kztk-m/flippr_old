@@ -1,48 +1,30 @@
-module Inverter 
-    (invert, 
-     ParseProg, 
-     ParseDecl(..), 
-     ParseExp(..), 
-     FExp(..),
-     PPat(..),
-     PChExp(..)) where
+module Inverter (invert) where
       
-import Data.List 
+import Data.List hiding (intersect, union, (\\))
 import Syntax
+import Name 
+import ParserSyntax 
 
-type ParseProg = [ ParseDecl ]
-data ParseDecl = ParseDecl Name ParseExp 
+import Control.Monad.State 
+import RegularGrammar 
 
--- "Applicative" parser-combinator 
-data ParseExp = ParseFmap   FExp     [ParseExp] -- f <$> e1 <*> e2 <*> .. <*> en 
-              | ParseAlt    ParseExp ParseExp   -- e1 <|> e2 
-              | ParseText   String              
-              | ParseCharOf PChExp               -- charOf n. n must be of Char -> Bool
-              | ParsedString ParseExp           -- retriving a parsed string 
-              | ParseEmpty                      -- empty 
-              | ParseNTerm  Name                
+import Typing 
 
-data FExp = FIgnore         -- \_ -> []
-          | FAppend         -- (++)
-          | FAssignS Name   -- FAssignS x  = \s  -> [(x,s)]
-          | FAssignF [Name] -- FAssignF ns = \vs -> zip ns vs
-          | FReconst [PPat] -- \env -> ps [ env ] 
-          | FBij     Name   -- bijection application 
+import qualified Data.Map as M 
 
-data PPat = PPVar Name
-          | PPCon Name [PPat]
-          | PPPlaceHolder -- PlaceHolder of "position information"
-            deriving Show 
-
-data PChExp = PChPrim Name [PChExp]
-            | PChIs        Char
-              deriving Show 
-invert :: Prog a -> (Name, ParseProg)
-invert prog_ = (main, map inv functions)
+invert :: Ord a => Prog a -> [(Name,[Type],Type)] -> (Name, ParseProg)
+invert prog_ sign = 
+    let ( decls, (decls',_,_) ) = runState (mapM inv functions) ([],0,M.empty)
+    in (main, decls ++ decls')
     where 
       prog = forgetLayout prog_
       main = head [ f | Decl _ f _ _ <- prog ]
       functions = nub [ f | Decl _ f _ _ <- prog ]
+
+      tMap = [ (f,(ts,t)) | (f,ts,t) <- sign ]
+      signOf f = case lookup f tMap of 
+                   Just t -> t 
+                   Nothing -> error $ "The type of " ++ show f ++ " is unknown." 
 
       alts []     = ParseEmpty 
       alts [x]    = x 
@@ -53,29 +35,67 @@ invert prog_ = (main, map inv functions)
       p2p (PWild _)     = PPPlaceHolder 
 
       inv f = 
-          ParseDecl f $ 
-            alts 
-              [ ParseFmap (FReconst $ map p2p ps) [invE e]
-                    | Decl _ g ps e <- prog, f == g ] 
+          do { es <- mapM (\(g,ps,e,ty) ->
+                               case ty of 
+                                 ([],TyReg) -> 
+                                     do { e' <- invRE e
+                                        ; return $ e' }
+                                 _ -> 
+                                     do { e' <- invE e
+                                        ; return $ ParseFmap (FReconst $ map p2p ps) [e']})
+                       [ (g,ps,e,signOf g) | Decl _ g ps e <- prog, f == g ]
+             ; return $ ParseDecl f $ alts es}
+
       invE (EVar _ f arg) = 
           let ns = [ n | EVar _ n [] <- arg ] 
-          in ParseFmap (FAssignF ns) [ParseNTerm f]
+          in return $ ParseFmap (FAssignF ns) [ParseNTerm f]
+
       invE (ESeq _ e1 e2) = 
-          ParseFmap FAppend [invE e1,invE e2]
-      invE (EText _ (EString _ s))     = ParseFmap FIgnore [ParseText s]
+          do { e1' <- invE e1
+             ; e2' <- invE e2 
+             ; return $ ParseFmap FAppend [e1',e2']}
+
+      invE (EText _ (EString _ s))   
+          = return $ ParseFmap FIgnore [ParseText s]
+
       invE (EReify _ e1 e2) = f e2 
-          where f (EVar _ n []) = ParseFmap (FAssignS n) [ParsedString $ invE e1]
-                f (EBij _ n  e) = ParseFmap (FBij n)     [f e]
-      invE (EAltL _ e1 e2)       = ParseAlt (invE e1) (invE e2)
-      invE (ECharOf _ n) = ParseFmap FIgnore [ParseCharOf (invChE n)]
+          where f (EVar _ n []) = do { e1' <- invRE e1; return $ ParseFmap (FAssignS n) [e1']}
+                f (EBij _ n  e) = do { e' <- f e; return $ ParseFmap (FBij n) [e'] }
+
+      invE (EAltL _ e1 e2)       = liftM2 ParseAlt (invE e1) (invE e2)
+
+      invE (ECharOf _ n) = return $ ParseFmap FIgnore [ParseCharOf (invChE n)]
 
       invE e = error $ show $ pprExp 0 e 
+
 
       invChE (EVar _ (Name "is") [EChar _ c]) =
           PChIs c
       invChE (EVar _ f es) =
           PChPrim f (map invChE es)
+
             
+      invRE (EVar _ f []) = do { return $ ParseNTerm f }
+      invRE x =  do { (_,i,m) <- get 
+                    ; let u = info x 
+                    ; case M.lookup u m of 
+                        Just n -> return $ ParseNTerm n
+                        Nothing -> 
+                            do { let ( (n,decls), i') = runState (toCFG (compile $ go x)) i
+                               ; modify (\(x,_,m) -> (decls++x,100+i',M.insert u n m)) 
+                               ; return $ ParseNTerm n }
+                    }
+          where
+            go (EVar _ (Name "re") [EString _ s])  = re s 
+            go (EVar _ (Name "intersect") [e1,e2]) = intersect (go e1) (go e2)
+            go (EVar _ (Name "union")     [e1,e2]) = union     (go e1) (go e2)
+            go (EVar _ (Name "\\\\")      [e1,e2]) = go e1 \\ go e2 
+            go (EVar _ (Name "many")      [e])     = many (go e) 
+            go (EVar _ f []) =
+                let e = head $ [ e | Decl _ g ps e <- prog, f == g ]
+                in  go e -- FIXME: not good 
+          
+
       -- invChE (CEIs _ c)   = PChIs c 
       -- invChE (CEAnd _ e1 e2) = PChAnd (invChE e1) (invChE e2)
       -- invChE (CEOr  _ e1 e2) = PChOr  (invChE e1) (invChE e2)

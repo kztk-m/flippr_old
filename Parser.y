@@ -4,6 +4,7 @@ module Parser where
 
 import Lexer
 import Syntax 
+import Name 
 }
 
 %name pProg Prog 
@@ -54,6 +55,12 @@ import Syntax
     "then"   { Key _ "then" }
     "else"   { Key _ "else" }
 
+    -- "union"      { Ident _ "union" }
+    -- "intersect"  { Ident _ "intersect" }
+    -- "re"         { Ident _ "re" }
+    -- "many"       { Ident _ "many" } 
+    -- "\\\\"   { Sym _ "\\\\" }   
+
     "<="     { Sym _ "<=" }
     ">="     { Sym _ ">=" }
     "<"      { Sym _ "<"  }
@@ -63,7 +70,7 @@ import Syntax
 
     "&&"     { Sym _ "&&" }
     "||"     { Sym _ "||" }
-    "not"    { Ident _ "not" }
+--    "not"    { Ident _ "not" }
 
     "|"      { Sym _ "|" } 
 
@@ -116,7 +123,7 @@ CPats : Pat "," CPats { $1 : $3 }
 Exp : ident ZAtoms "$" Exp            { EVar (mTE $1 $4) (Name (str $1)) ($2++[$4]) }
     | "nest" Atom "$" Exp             { ENest (mTE $1 $4) $2 $4 } 
     | "text" "$"   Exp                { EText (mTE $1 $3) $3 }
-    | "text" "$"   App "@@" RegEx     { EReify (m $1 $5) $5 $3 }
+    | "text" "$"   App "@@" App   { EReify (m $1 $5) $5 $3 }
     | "group" "$"  Exp                { EGroup (mTE $1 $3) $3 }
     | "if" Exp "then" Exp "else" Exp  { EIf (mTE $1 $6) $2 $4 $6 }
     | "bij" ident "$" Exp             { EBij (mTE $1 $4) (Name (str $2)) $4 }
@@ -154,7 +161,7 @@ App : ident  Atoms       { EVar (mTE $1 (last $2)) (Name (str $1)) $2 }
     | cident Atoms       { ECon (mTE $1 $ last $2) (Name (str $1)) $2 }
     | "nest" Atom Atom   { ENest (mTE $1 $3) $2 $3 }
     | "text" Atom        { EText (mTE $1 $2) $2 } 
-    | "text" "(" App "@@" RegEx ")" { EReify (m $1 $6) $5 $3}
+    | "text" "(" App "@@" App ")" { EReify (m $1 $6) $5 $3}
     | "group" Atom       { EGroup (mTE $1 $2) $2 } 
     | "charOf" Atom      { ECharOf (m $1 $2) $2 }
     | "bij" ident Atom   { EBij (mTE $1 $3) (Name (str $2)) $3 }
@@ -179,7 +186,21 @@ Atoms : Atom Atoms { $1 : $2 }
 ZAtoms : Atoms { $1 }
        |       { [] } 
 
-RegEx : Atom { $1 } -- FIXME
+-- RegEx : RegEx bq "union" bq RegSeq     {REOr  (m $1 $5) $1 $5}
+--       | RegEx bq "intersect" bq RegSeq {REAnd (m $1 $5) $1 $5}
+--       | RegEx "\\\\" RegSeq            {RESub (m $1 $3) $1 $3}
+--       | RegSeq                         { $1 }
+
+-- RegSeq : RegApp "<>" RegSeq            {REThen (m $1 $3) $1 $3}
+--        | RegApp                        { $1 }
+
+-- RegApp : "union"      RegAtom RegAtom {REOr  (m $1 $3) $2 $3}
+--        | "intersect"  RegAtom RegAtom {REAnd (m $1 $3) $2 $3}
+--        | "many"       RegAtom         {RERep (m $1 $2) $2 }
+--        | "re"         string          {REp   (m $1 $2) (str $2) }
+
+-- RegAtom : "(" RegEx ")" { $2 }
+      
 
 {
 num (Number _ n) = n 

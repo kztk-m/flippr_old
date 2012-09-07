@@ -2,11 +2,9 @@ pprMain x = ppr 0 x;
 ppr  i x = manyParens (ppr' i x);
 ppr' i One         = text "1" ;
 ppr' i Zero        = text "0" ;
-ppr' i (Var x)     = x @@ ident ; 
+ppr' i (Var x)     = text (x @@ re "[a-z][a-z'A-Z0-9]*") ; 
 ppr' i (Minus x y) = ifParens (i >= 1) ( group (ppr 0 x <> line0 <> text "-" <> line0 <> ppr 1 y ) );
 ppr' i (Div   x y) = ifParens (i >= 2) ( group (ppr 1 x <> line0 <> text "/" <> line0 <> ppr 2 y ) ) ;
 
-ident = charOf isAlpha <> alphaNums ;
-alphaNums = text "" <+ (charOf isAlphaNum <> alphaNums);
 
 ifParens b x = if b then parens x else x;

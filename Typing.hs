@@ -29,6 +29,7 @@ import Data.List (groupBy)
 import Data.Function (on)
 
 import Composable 
+import Name 
 import Syntax 
 
 data Type 
@@ -37,6 +38,7 @@ data Type
     | TyConstant -- it is used to ensure something must be a constant, not occuring in type env
     | TyCharSet 
     | TyDocument 
+    | TyReg 
       deriving (Show,Eq)
 
 data Constraint = CEq Ty Ty 
@@ -53,7 +55,11 @@ primitiveMapping
       ++ [ (Name "not", [c],c) ]
       ++ [ (Name n, [s,s],s) | n <- binCOps ]
       ++ [ (Name n, [],s) | n <- nullCOps ]      
+      ++ [ (Name n, [r,r],r) | n <- binROps ]
+      ++ [ (Name "many", [r], r) ]
+      ++ [ (Name "re", [c], r) ] 
     where
+      binROps  = [ "\\\\", "union", "intersect" ]
       binOps   = [ "==", "/=", "<=", ">=", "<", ">", "&&", "||"]
       binCOps  = [ "andalso", "orelse", "butnot" ]
       nullCOps = [ "anyChar", "none"
@@ -62,6 +68,7 @@ primitiveMapping
                  , "isLower", "isUpper", "isPrint", "isDigit"
                  , "isOctDigit", "isHexDigit", "isLetter", "isMark"
                  , "isNumber", "isPunctuation", "isSymbol", "isSeparator" ]
+      r = Ty TyReg 
       c = Ty TyContext 
       d = Ty TyDocument 
       s = Ty TyCharSet 
@@ -164,7 +171,7 @@ gatherContraint prog = flip evalState 0 $
       gatherE fs env (EReify _ e1 e2) =
           do { (c1,t1) <- gatherE fs env e1 
              ; (c2,t2) <- gatherE fs env e2 
-             ; return ( CEq t1 (Ty TyDocument): CEq t2 (Ty TyInput) : c1 ++ c2, 
+             ; return ( CEq t1 (Ty TyReg):CEq t2 (Ty TyInput) : c1++c2, 
                         Ty TyDocument ) }
       gatherE fs env (ECharOf _ e) = 
           do { (c,t) <- gatherE fs env e -- variables occurring in e must be of TyContext 
