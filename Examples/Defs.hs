@@ -17,6 +17,7 @@ data E = Int Int
        | Add E E
        | IfZ E E E
        | One
+       | Sub E E 
        | Zero deriving (Show, Typeable, Eq) 
 
 i2a :: Bij Int String 

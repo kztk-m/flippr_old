@@ -20,17 +20,16 @@ import qualified TDParser as P
 
 -- FIXME: "spaces" operators should not be defined in the file.
 predefinedFunctions = 
-    unlines ["nil = text \"\";"
-            ,"spaces  = nil <+ spaces1;" 
-            ,"spaces1 = space <> spaces;"
-            ,"spaces1' = spaces1 <+ nil;"
-            ,"space = charOf isSpace;" 
-            ,"line0 = line <+ nil;" 
-            ,"parens d = text \"(\" <> spaces <> d <> spaces <> text \")\";"
+    unlines [
+             "nil = text \"\" <+ space;"
+            ,"space  = (text \" \" <+ text \"\\n\" <+ text \"\\t\" <+ text \"\\t\") <> nil;" 
+            ,"space' = space <+ text \"\";"
+            ,"line' = line <+ nil;" 
+            ,"parens d = text \"(\" <> nil <> d <> nil <> text \")\";"
             ,"manyParens d = d <+ parens (manyParens d);"
-            ,"brackets d = text \"[\" <> spaces <> d <> spaces <> text \"]\";"
-            ,"braces d = text \"{\" <> spaces <> d <> spaces <> text \"}\";"
-            ,"angles d = text \"<\" <> spaces <> d <> spaces <> text \">\";"]
+            ,"brackets d = text \"[\" <> nil <> d <> nil <> text \"]\";"
+            ,"braces d = text \"{\" <> nil <> d <> nil <> text \"}\";"
+            ,"angles d = text \"<\" <> nil <> d <> nil <> text \">\";"]
 
 
 showType (n,ts,t) =

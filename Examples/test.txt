@@ -1,3 +1,12 @@
-ppr x = ppr' x <+ text "(" <> spaces <> ppr x <> spaces <> text ")";
-ppr' Lf       = text "Leaf";
-ppr' (Nd x y) = group ( text "(" <> spaces <> ppr x <> line <> ppr y <> text ")" ) 
+ppr x = ppr_ x <+ text "(" <> nil <> ppr x <> nil <> text ")";
+
+ppr_ One = text "1";
+ppr_ (Sub e1 e2) = 
+  group (ppr e1 <> nest 2 (line' <> text "-" <> space' <> pprP e2));
+
+pprP x = pprP_ x <+ text "(" <> nil <> pprP x <> nil <> text ")";
+pprP_ One = text "1";
+pprP_ (Sub e1 e2) =
+    text "(" <> nil 
+    <> group (ppr e1 <> nest 2 (line' <> text "-" <> space' <> pprP e2 )) 
+    <> nil <> text ")";

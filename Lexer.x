@@ -8,8 +8,8 @@ import Syntax
 
 $digit = 0-9
 $alpha = [a-zA-Z]
-@ident  = [a-z] ($alpha | $digit | '_')* [']*
-@cident = [A-Z] ($alpha | $digit | '_')* [']*
+@ident  = [a-z] ($alpha | $digit | "_")* [']*
+@cident = [A-Z] ($alpha | $digit | "_")* [']*
 
 -- $graphic    = $printable # $white
 -- @string     = \" ($graphic # \")* \"
@@ -32,12 +32,13 @@ tokens :-
        "bij"                 { wrap $ Key } 
        "if"                  { wrap $ Key }
        "then"                { wrap $ Key }       
-       "else"                { wrap $ Key }                                                    "_"                   { wrap $ \p s -> Wild p }   
+       "else"                { wrap $ Key }           
        "`"                   { wrap $ Sym }
        [\=\+\-\*\/\<\>\$\|\&]+ { wrap $ Sym }
        @string               { wrap $ \p s -> String p (read s) } 
        @char                 { wrap $ \p s -> Char   p (read s) }
        $digit+               { wrap $ \p s -> Number p (read s) } 
+       "_"                   { wrap $ \p s -> Wild p }   
        @ident                { wrap $ Ident  } 
        @cident               { wrap $ CIdent }
 
