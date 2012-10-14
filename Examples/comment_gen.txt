@@ -1,17 +1,18 @@
 -- Similar to comment.txt, but doen in more "smart" way.
 
-pprMain [] = cspaces;
-pprMain (s : x) = cspaces <> p s x <> cspaces;
+pprMain [] = nil; 
+pprMain (s : x) = nil <> p s x <> nil;
 
 p s []     = pprInt s;
-p s (a:x)  = pprInt s <> cspaces <> p a x ; 
+p s (a:x)  = pprInt s <> sp <> nil <> p a x ; 
 
 -- 
 -- text x = text (x @@ anystring)
 --
 pprInt s = text (bij i2a s @@ re "[0-9]+");
 
-cspaces = text "" <+ ((comment <+ space) <> cspaces) ;
+sp = text " " <+ charOf (isSpace `butnot` is ' ');
+nil = text "" <+ ((comment <+ sp) <> nil) ;
 comment = lineComment <+ blockCommentGen "{-" "-}";
 lineComment  = text "--" <> nbstring;
 nbstring = text "" <+ charOf (anyChar `butnot` is '\n') <> nbstring;

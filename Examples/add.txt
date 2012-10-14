@@ -1,6 +1,7 @@
-ppr x = ppr' x <+ text "(" <> spaces <> ppr x <> spaces <> text ")";
-ppr' One  = text "1" ;
-ppr' Zero = text "0" ;
-ppr' (Add   x y) = group ( ppr x <> line0 <> text "+" <> line0 <> ppr y);
+ppr x = ppr_ x <+ text "(" <> nil <> ppr x <> nil <> text ")";
+ppr_ One       = text "1" ;
+ppr_ Zero      = text "0" ;
+ppr_ (Add x y) = group (ppr x <> line' <> text "+" <> line' <> ppr y);
 
-line0 = line <+ text "" ; 
+nil = text "" <+ (charOf isSpace <> nil);
+line' = line <+ text "" ; 

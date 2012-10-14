@@ -1,5 +1,9 @@
 {-# LANGUAGE DeriveFunctor, DeriveDataTypeable  #-}
 
+{-
+There is still a bug. "...#a" does not work currently. 
+-}
+
 module RegularGrammar where 
 
 import Data.List (group, sort)

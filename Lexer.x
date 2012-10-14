@@ -8,7 +8,7 @@ import Syntax
 
 $digit = 0-9
 $alpha = [a-zA-Z]
-@ident  = [a-z] ($alpha | $digit | "_")* [']*
+@ident  = [_a-z] ($alpha | $digit | "_")* [']*
 @cident = [A-Z] ($alpha | $digit | "_")* [']*
 
 -- $graphic    = $printable # $white

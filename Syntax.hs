@@ -171,7 +171,7 @@ forgetLayout prog = map forgetD prog
       forgetD (Decl a f ps e) = Decl a f ps (forgetE e)
 
       forgetE :: Exp a -> Exp a 
-      forgetE (ELine a)      = EVar a (Name "space") []
+      forgetE (ELine a)      = EVar a (Name "__line__") []
       forgetE (EGroup _ e)   = forgetE e 
       forgetE (ENest _ _ e)  = forgetE e 
       forgetE e              = composOp forgetE e 

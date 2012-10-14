@@ -28,3 +28,15 @@ data Ex a = ExVar a String
           | ExLet a String (Ex a) (Ex a) 
           | ExSub a (Ex a) (Ex a)
             deriving (Show, Typeable, Eq)
+                     
+                     
+type Prog = [Rule]                     
+data Rule = Rule String [Pat] Exp deriving (Show,Typeable,Eq)
+data Exp  = ECon String [Exp] | EOp Op Exp Exp | EVar String [Exp]  deriving (Show,Typeable,Eq)
+data Pat  = PVar String | PCon String [Pat] deriving (Show,Typeable,Eq)
+data Op   = OCat | OAlt  deriving (Show,Typeable,Eq)
+
+prog = [ Rule "snoc" [PCon "Nil" [], PVar "b"] 
+               (ECon "Cons" [EVar "b" [], ECon "Nil" []]),
+         Rule "snoc" [PCon "Cons" [PVar "a", PVar "x"], PVar "b"] 
+               (ECon "Cons" [EVar "b" [], EVar "snoc" [EVar "x" [], EVar "a" []]])] 
