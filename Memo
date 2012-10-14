@@ -8,32 +8,6 @@ You can make an HTML-version of the memo by using the following command.
 TODO lists
 ----------
 
-
-  * Candidates?
-    - Pretty2Parse 
-    - InvPpr 
-    - FliPP 
-    - FliPpr 
-
-    Pretty is important!!
-    Emphasis on "inverting", not "bidirectional".
-
-    *"FliPpr: A Prettier Invertible Printing System"*
-  
-  * Story?
-       * Needs of a pretty-printer and a parser
-       * Overview: 
-           * whole picture with example 
-           * Core System
-       * Language 
-          * Syntax 
-          * Semantics
-       * Typing 
-       * Translation to Core System 
-       * Evaluation or Discussion 
-       * Related Work 
-       * Conclusion
-
   * Structuralize the modules. Flat modules would not be suitable when we distribute it.  
 
   * Is it possible to write pretty pretter for this system by using 

@@ -1,6 +1,6 @@
 SRC = $(shell find . -name \*.hs)
 TARGET = FliPpr 
-
+DISTDIR= FliPpr-0.0.1
 
 all : $(TARGET)
 
@@ -16,9 +16,25 @@ Lexer.hs : Lexer.x
 Memo.html : Memo
 	pandoc -c memo.css -s Memo > Memo.html 
 
+tar : clean
+	mkdir $(DISTDIR)
+	mkdir $(DISTDIR)/Examples
+	mkdir $(DISTDIR)/CodeGen
+	cp -r *.hs $(DISTDIR)
+	cp -r Examples/* $(DISTDIR)/Examples/
+	cp -r CodeGen/*  $(DISTDIR)/CodeGen/
+	cp -r *.x  $(DISTDIR)
+	cp -r *.y  $(DISTDIR)
+	cp -r Makefile $(DISTDIR)
+	cp -r README   $(DISTDIR)
+	tar czvf $(DISTDIR).tar.gz $(DISTDIR)
+	rm -rf $(DISTDIR)
+
 clean:
 	rm -f *.hi
 	rm -f *.o 
+	rm -f */*.hi
+	rm -f */*.o
 	rm -f *.prof
 	rm -f $(TARGET)
 	rm -f Lexer.hs
