@@ -6,10 +6,10 @@ ppr  i x = manyParens (ppr' i x);
 ppr' i One         = text "1" ;
 ppr' i (Minus x y) = 
       parensIf (i >= 6) $ group $ 
-            ppr 5 x <> nest 2 (line' <> text "-" <> space <> ppr 6 y);
+            ppr 5 x <> nest 2 (line' <> text "-" <> space' <> ppr 6 y);
 ppr' i (Div   x y) = 
       parensIf (i >= 7) $ group $
-            ppr 6 x <> nest 2 (line' <> text "/" <> space <> ppr 7 y) ;
+            ppr 6 x <> nest 2 (line' <> text "/" <> space' <> ppr 7 y) ;
 
 parensIf b x = if b then parens x else x;
 
@@ -17,5 +17,7 @@ manyParens d = d <+ parens (manyParens d);
 parens d = text "(" <> nest 1 (nil <> d <> nil) <> text ")";
 space = (text " " <+ charOf (isSpace `butnot` is ' ')) <> nil;
 nil = text "" <+ (charOf isSpace <> nil);
+
 line' = line <+ text "" ; 
+space' = space <+ text "";
 
