@@ -10,9 +10,6 @@ TODO lists
 
   * Structuralize the modules. Flat modules would not be suitable when we distribute it.  
 
-  * Is it possible to write pretty pretter for this system by using 
-    this system? 
-
 
   * Investigate whether current type system is OK or not.
     Currently, we have the following four types:

@@ -14,30 +14,57 @@ import Syntax
 import ParserSyntax 
 import qualified CharSet as CS
 
-codeGen :: Prog a -> (Name,ParseProg) -> String 
-codeGen ppr parser = 
-    stubCode ++ "\n\n" ++ codeGenPpr ppr ++ "\n\n" ++ codeGenParse parser
-    where
-      stubCode = 
-          unlines ["import Control.Applicative",
-                   "import Data.Dynamic",
-                   "import Data.Maybe (fromJust)", 
-                   "import Data.Char",
-                   "",
-                   "import WadlerPpr hiding (parens, brackets, nil)", 
-                   "import qualified WadlerPpr as W",
-                   "import TDParser hiding (text, charOf, parsedString)", 
-                   "import qualified TDParser as T (text, charOf, parsedString)", 
-                   "import qualified CharSet as  CS (member, CharSet(..))",
-                   "import RegularGrammar (re, intersect, union, (\\\\))",
-                   "",
-                   "import Util (charOf, (@@), (<+), bij, andalso, orelse, butnot, is, anyChar, none)",
-                   "import qualified Util as U"]
+codeGen :: [String] -> Prog a -> (Name,ParseProg) -> String 
+codeGen imps ppr parser = 
+    parseStub ++ "\n\n" ++ unlines imps ++ "\n\n" ++ codeGenPprBase ppr ++ "\n\n" ++ codeGenParseBase parser
+    -- where
+    --   stubCode = 
+    --       unlines ["import Control.Applicative",
+    --                "import Data.Dynamic",
+    --                "import Data.Maybe (fromJust)", 
+    --                "import Data.Char",
+    --                "",
+    --                "import WadlerPpr hiding (parens, brackets, nil)", 
+    --                "import qualified WadlerPpr as W",
+    --                "import TDParser hiding (text, charOf, parsedString)", 
+    --                "import qualified TDParser as T (text, charOf, parsedString)", 
+    --                "import qualified CharSet as  CS (member, CharSet(..))",
+    --                "import RegularGrammar (re, intersect, union, (\\\\))",
+    --                "",
+    --                "import Util (charOf, (@@), (<+), bij, andalso, orelse, butnot, is, anyChar, none)",
+    --                "import qualified Util as U"]
 
     
+pprStub = unlines      
+      [ "import Data.Char",
+        "",
+        "import WadlerPpr hiding (parens, brackets, nil)", 
+        "import qualified WadlerPpr as W",
+        "import Util (charOf, (@@), (<+), bij, andalso, orelse, butnot, is, anyChar, none)",
+        "import qualified Util as U"]
+      
+parseStub = pprStub ++ unlines     
+      [ "import Control.Applicative",
+        "import Data.Dynamic",
+        "import Data.Maybe (fromJust)", 
+        "",
+        "import TDParser hiding (text, charOf, parsedString)", 
+        "import qualified TDParser as T (text, charOf, parsedString)", 
+        "import qualified CharSet as  CS (member, CharSet(..))",
+        "import RegularGrammar (re, intersect, union, (\\\\))" ]
+                   
+      
+codeGenPpr :: [String] -> Prog a -> String 
+codeGenPpr imps ppr =
+  pprStub ++ "\n\n" ++ unlines imps ++ "\n\n" ++ codeGenPprBase ppr 
+      
+codeGenParse :: [String] -> (Name, ParseProg) -> String       
+codeGenParse imps parser =      
+  parseStub ++ "\n\n" ++ unlines imps ++ "\n\n" ++  codeGenParseBase parser
 
-codeGenPpr :: Prog a -> String 
-codeGenPpr prog = 
+
+codeGenPprBase :: Prog a -> String 
+codeGenPprBase prog = 
     pretty 80 $ pprProg prog 
     -- where
     --   ppr ds = foldDoc (\x y -> x <> text "\n\n" <> y) (map pprD ds) 
@@ -102,8 +129,8 @@ codeGenPpr prog =
       -- pprExp i (EString _ s)    = text (show s)
 
 -- More "sophisticated approach"
-codeGenParse :: (Name,ParseProg) -> String
-codeGenParse (mainFunc, prog) =
+codeGenParseBase :: (Name,ParseProg) -> String
+codeGenParseBase (mainFunc, prog) =
     pretty 80 mainCode ++ "\n\n"++ (pretty 80 $ ppr prog)
     where
       functions = [ f | ParseDecl f _ <- prog ]

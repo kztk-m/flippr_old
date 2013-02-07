@@ -1,13 +1,16 @@
-{-# OPTIONS -XFlexibleContexts -XRankNTypes -XGADTs -XKindSignatures #-}
+{-|
+A Parser Combinator by R.A.Frost's Top-down parsing 
+
+Some of codes are just borrowed from 
+http://cs.uwindsor.ca/~richard/PUBLICATIONS/Demonstration.hs
+
+-}
+
+{-# LANGUAGE FlexibleContexts, RankNTypes, GADTs, KindSignatures  #-}
+
+
 
 module TDParser where 
--- A Parser Combinator by R.A.Frost's Top-down parsing 
---
--- Some of codes are just borrowed from 
--- http://cs.uwindsor.ca/~richard/PUBLICATIONS/Demonstration.hs
-
--- The performance is competetive with Happy with GLR mode, 
--- but 10-times thrower than usual Happy with LR mode.
 
 import Data.IntMap (IntMap)
 import qualified Data.IntMap as I 

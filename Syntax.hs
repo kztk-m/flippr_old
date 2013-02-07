@@ -1,4 +1,8 @@
-{-# OPTIONS_GHC -XDeriveDataTypeable -XDeriveFunctor -XDeriveFoldable  -XDeriveTraversable #-}
+{-|
+This module defines datatype for ASTs of pretty-printers.
+-}
+
+{-# LANGUAGE DeriveDataTypeable, DeriveFunctor, DeriveFoldable, DeriveTraversable #-}
 
 module Syntax where 
 
@@ -18,6 +22,7 @@ import WadlerPpr
 
 import Name 
 
+-- | Location in a source code 
 data SourceRange
     = SourceRange 
       (Int,Int,Int) -- Start 
@@ -25,7 +30,7 @@ data SourceRange
       deriving (Eq,Ord)
 
 instance Show SourceRange where
-    show (SourceRange (off1,l1,c1) (off2,l2,c2)) 
+  show (SourceRange (off1,l1,c1) (off2,l2,c2)) 
         | l1 == l2 =
             "Line: " ++ show l1 ++ " (" ++ show c1 ++ "--" ++ show c2 ++ ")"
         | l1 /= l2 =
@@ -59,31 +64,27 @@ instance ExtraInfo Pat where
 -- TODO :: Consider the case when an input contain a string, integer or other values ...-- TODO :: ... 
 
 data Exp a
-    = EVar   a Name [Exp a]       -- A variable or a function call
-    -- Syntax sugars? for contextual information 
-    | ECon   a Name [Exp a]             
-    | EIf    a (Exp a) (Exp a) (Exp a)  
---    | EPrim  a Name [Exp a]             
-    -- Wadlers's Pritty-Printing Combinators 
-    | ESeq   a (Exp a) (Exp a)    -- Wadler's <>
-    | ELine  a                    -- Wadler's line
-    | EGroup a (Exp a)            -- Wadler's group 
-    | ENest  a (Exp a) (Exp a)    -- Wadler's nest 
+    = EVar   a Name [Exp a]       -- ^ A variable or a function call
+    --- Syntax sugars? for contextual information 
+    | ECon   a Name [Exp a]             -- ^ Constructor Application
+    | EIf    a (Exp a) (Exp a) (Exp a)  -- ^ If expression
+    --- Wadlers's Pritty-Printing Combinators 
+    | ESeq   a (Exp a) (Exp a)    -- ^ Wadler's <>
+    | ELine  a                    -- ^ Wadler's line
+    | EGroup a (Exp a)            -- ^ Wadler's group 
+    | ENest  a (Exp a) (Exp a)    -- ^ Wadler's nest 
                                   -- The first Exp must be a literal for simplicity
-    | EText  a (Exp a)            -- Wadler's text 
-    -- Our Extension 
-    | EAltL  a (Exp a) (Exp a)    -- Left-biased choice
-    | EReify a (Exp a) (Exp a)    -- reify d x 
-    | ECharOf a (Exp a)    -- Name is a function defined in somewhere, 
-                            -- and is not considred as a free variable 
-    | EBij a Name (Exp a) -- Bijection. Similarity, Name is not considered as a free variable.
-    | EInt   a Int        -- For ENest 
-    | EString a String    -- For EText 
-    | EChar a Char        -- For is or obtained by matching 
-    -- Char set expression 
+    | EText  a (Exp a)            -- ^ Wadler's text 
+    --- Our Extension 
+    | EAltL  a (Exp a) (Exp a)    -- ^ Left-biased choice
+    | EReify a (Exp a) (Exp a)    -- ^ Assert that the 2nd expression is in the set represented by the 1st expression. 
+    | ECharOf a (Exp a)           
+    | EBij a Name (Exp a)         -- ^ Bijection. Name is not considered as a free variable.
+    | EInt   a Int           -- ^ For ENest 
+    | EString a String       -- ^ For EText 
+    | EChar a Char           -- ^ For is or obtained by matching 
+    --- Char set expression 
     | EIs a (Exp a)       -- Char testing expression 
-    --- | ERE a String
-
       deriving (Show, Functor, Foldable, Traversable, Eq, Ord) 
 
 
@@ -91,7 +92,6 @@ instance Composable (Exp a) where
     compos f (EVar a n es)    = EVar a n <$> traverse f es 
     compos f (ECon a n es)    = ECon a n <$> traverse f es 
     compos f (EIf a e1 e2 e3) = EIf a <$> f e1 <*> f e2 <*> f e3 
---    compos f (EPrim a n es)   = EPrim a n <$> traverse f es 
     compos f (ESeq a e1 e2)   = ESeq a <$> f e1 <*> f e2
     compos f (ELine a)        = pure $ ELine a 
     compos f (EGroup a e1)    = EGroup a <$> f e1 
@@ -112,7 +112,6 @@ instance ExtraInfo Exp where
     info (EVar a _ _)   = a
     info (ECon a _ _)   = a 
     info (EIf  a _ _ _) = a 
---    info (EPrim a _ _)  = a 
     info (ESeq a _ _)   = a
     info (ELine a)      = a
     info (EGroup a _)   = a 
@@ -126,38 +125,25 @@ instance ExtraInfo Exp where
     info (EString a _)  = a
     info (EChar a _)    = a 
     info (EIs a _)      = a 
-    -- info (ERE a _)      = a 
 
--- data RegEx a = REp     a String              -- e.g., re "[A-Z]"
---              | REOr    a (RegEx a) (RegEx a) -- e.g., e1 `union` e2 
---              | RESub   a (RegEx a) (RegEx a) -- e.g., e1 \\ e2 
---              | REAnd   a (RegEx a) (RegEx a) -- e.g., e1 `intersect` e2
---              | REThen  a (RegEx a) (RegEx a) -- e.g., e1 <> e2 
---              | RERep   a (RegEx a)           -- e.g., repeat a
---                deriving (Show,Functor,Eq,Ord,Foldable,Traversable)
-
--- instance ExtraInfo RegEx where 
---     info (REp a _)      = a 
---     info (REOr  a _ _)  = a 
---     info (RESub a _ _)  = a 
---     info (REAnd a _ _)  = a 
---     info (REThen a _ _) = a 
---     info (RERep a _)    = a
-
+-- | |funcs p| returns the names of the functions defined in |p|.
 funcs :: Prog a -> [Name]
 funcs decls = S.toList $ S.fromList $ concatMap funcsD decls
     where 
       funcsD d@(Decl _ f ps e) = f:freeVarsRHS d
 
+-- | Free variables in a pattern 
 freeVarsP :: Pat a -> [Name]
 freeVarsP (PVar _  x)   = [x]
 freeVarsP (PCon _ _ ps) = concatMap freeVarsP ps 
 freeVarsP _             = []
 
+-- | Free variables in a right-hand side. 
 freeVarsRHS :: Decl a -> [Name]
 freeVarsRHS (Decl _ f ps e) = S.toList $ S.fromList $
     freeVars e \\ concatMap freeVarsP ps
 
+-- | Free variables in an expression.
 freeVars :: Exp a -> [Name]
 freeVars exp = S.toList $ S.fromList $ f exp
     where

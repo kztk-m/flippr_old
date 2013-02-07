@@ -1,9 +1,12 @@
 {-|
-A module for Compos by
-B. Bringert and A. Ranta: A pattern for almost compositional functions
+This file implements Compos by
+  Björn Bringert, Aarne Ranta: 
+  A pattern for almost compositional functions. 
+  J. Funct. Program. 18(5-6): 567-598 (2008).
 
-However, we do not use any forall type here because 
-we do not want to use it for GADTs.
+All the codes in this file are borrowed from the paper. 
+
+This is a minimal implementation for our system. 
 -}
 
 module Composable where 

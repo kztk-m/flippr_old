@@ -1,3 +1,6 @@
+{-|
+This module implements program inversion used in FliPpr. 
+-}
 module Inverter (invert) where
       
 import Data.List hiding (intersect, union, (\\))

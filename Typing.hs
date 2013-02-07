@@ -1,3 +1,7 @@
+{-|
+The module implements type inference in FliPpr. 
+-}
+
 module Typing where 
 
 {-

@@ -16,6 +16,9 @@ Lexer.hs : Lexer.x
 Memo.html : Memo
 	pandoc -c memo.css -s Memo > Memo.html 
 
+README.html : README
+	pandoc -c memo.css -s README > README.html
+
 tar : clean
 	mkdir $(DISTDIR)
 	mkdir $(DISTDIR)/Examples

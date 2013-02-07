@@ -1,10 +1,18 @@
+{-|
+This module provides functions that manipulates a set of characters.
+-}
 {-# LANGUAGE DeriveDataTypeable #-}
 
 module CharSet where
 
 import Data.Typeable
+import Data.Char 
+import Text.Printf 
 
-newtype CharSet = CharSet [Char] -- sorted chars, e.g., [A-Z] is represented by ['A',succ 'Z']
+-- | Sets of characters.
+--   e.g., The character class [A-Z] is represented by |CharSet ['A',succ 'Z']|
+--   The list |cs| of |CharSet cs| must be sorted. 
+newtype CharSet = CharSet [Char] 
     deriving (Eq,Ord,Typeable)
 
 {-# INLINE convertToSet #-}
@@ -30,15 +38,19 @@ instance Show CharSet where
 
 showCharSet []                  = "empty"
 showCharSet [x] | x == minBound = "*all*"
-                | otherwise     = [x]++"-"
+                | otherwise     = showC x++"-" ++ showC maxBound 
 showCharSet xs = go xs Nothing
     where
-      go [] (Just x)  = [x]++"-" 
+      go [] (Just x)  = showC x++"-"++showC maxBound 
       go [] Nothing   = ""
-      go (x:xs) (Just y) | succ y == x = [y]++go xs Nothing 
-                         | otherwise   = [y]++"-"++[pred x] ++ go xs Nothing 
+      go (x:xs) (Just y) 
+        | succ y == x = showC y++go xs Nothing 
+        | otherwise   = showC y++"-"++showC (pred x) ++ go xs Nothing 
       go (x:xs) Nothing = go xs (Just x)
-
+      
+showC c | isPrint c = [c]
+        | otherwise = printf "\\%0d" (ord c)
+      
 
 intersectSet (CharSet bs1) (CharSet bs2) = CharSet $ merge bs1 bs2 False False
     where
@@ -83,23 +95,29 @@ unionSet (CharSet bs1) (CharSet bs2) = CharSet $ merge bs1 bs2 False False
                   merge bs1 bs2 (not f1) (not f2)
 
 negSet (CharSet [])  = universalSet
-negSet (CharSet [s]) = 
-    if s == minBound then 
+negSet (CharSet [c]) = 
+    if c == minBound then 
         CharSet []
     else 
-        CharSet [minBound,s]
-negSet (CharSet (s:ss)) = 
-    let e = last ss 
-        m = init ss 
-        former = if s == minBound  then 
-                     []
-                 else
-                     minBound : [s]
-        latter = if s == maxBound then 
-                     m
-                 else
-                     ss ++ [maxBound]
-    in CharSet $ former ++ latter 
+        CharSet [minBound,c]
+negSet (CharSet (s@(c:cs))) =
+  let start = if c == minBound then 
+                []
+              else
+                [minBound, c]
+  in CharSet $ start ++ cs
+-- negSet (CharSet (s:ss)) = 
+--     let e = last ss 
+--         m = init ss 
+--         former = if s == minBound  then 
+--                      []
+--                  else
+--                      minBound : [s]
+--         latter = if s == maxBound then 
+--                      m
+--                  else
+--                      ss ++ [maxBound]
+--     in CharSet $ former ++ latter 
 
 isEmptySet (CharSet []) = True
 isEmptySet _  = False

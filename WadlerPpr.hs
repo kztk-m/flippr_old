@@ -1,3 +1,12 @@
+{-|
+A minimal implementation of Wadler's pretty-printing library for 
+our system. 
+
+All the codes are borrowed from his paper.
+-}
+
+-- TODO: Should we change it with something from Hackage?
+
 module WadlerPpr
     (
      Doc, pretty, nil, (<>), nest, text, line, group, 

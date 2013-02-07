@@ -1,3 +1,8 @@
+{-|
+This module defines the datatypes for AST of 
+parser-descriptions (CFG with actions), i.e., the outputs of FliPpr.  
+
+-}
 module ParserSyntax 
     (
      ParseProg, 
@@ -14,7 +19,7 @@ import CharSet
 type ParseProg = [ ParseDecl ]
 data ParseDecl = ParseDecl Name ParseExp 
 
--- "Applicative" parser-combinator 
+-- | AST for parser, suitable for |Applicative| parsers.
 data ParseExp = ParseFmap   FExp     [ParseExp] -- f <$> e1 <*> e2 <*> .. <*> en 
               | ParseAlt    ParseExp ParseExp   -- e1 <|> e2 
               | ParseText   String              
@@ -23,6 +28,7 @@ data ParseExp = ParseFmap   FExp     [ParseExp] -- f <$> e1 <*> e2 <*> .. <*> en
               | ParseEmpty                      -- empty (always fail)
               | ParseNTerm  Name                
 
+-- | Semantic actions. 
 data FExp = FIgnore         -- \_ -> emptyEnv 
           | FAppend         -- \env1 env2 -> env1 ++ env2
           | FAssignS Name   -- FAssignS x  = \s  -> [(x,s)]
@@ -33,11 +39,13 @@ data FExp = FIgnore         -- \_ -> emptyEnv
           | SAppend -- (++)
           | SSingle -- :[]
 
+-- | Patterns used for construction of data.
 data PPat = PPVar Name
           | PPCon Name [PPat]
-          | PPPlaceHolder -- PlaceHolder of "position information"
+          | PPPlaceHolder     -- PlaceHolder of "position information"
             deriving Show 
 
+-- | We assume that a parser supports character classes. 
 data PChExp = PChPrim Name [PChExp]
             | PChIs        Char
             | PChIn        CharSet 

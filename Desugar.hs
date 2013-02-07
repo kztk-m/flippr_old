@@ -1,4 +1,11 @@
 {-# LANGUAGE NoMonomorphismRestriction #-}
+
+{-|
+The module implements the conversion from the surface language
+to the core language in FliPpr. 
+
+
+-}
 module Desugar (desugar) where 
 
 import Data.Graph 
