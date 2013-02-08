@@ -22,7 +22,8 @@ import Debug.Trace
 import Data.Typeable 
 import Control.Applicative hiding (many, empty)
 
-import CharSet 
+import CharSet (CharSet) 
+import qualified CharSet as CS
 import qualified ParserSyntax as PS
 
 import TDParser
@@ -65,7 +66,7 @@ eitherOf :: [Reg] -> Reg
 eitherOf = foldr union empty 
 
 rchar :: Char -> Reg 
-rchar c = ReCharSet (singletonSet c)
+rchar c = ReCharSet (CS.singleton c)
 
 rtext :: String -> Reg
 rtext = foldr (\a r -> rchar a <> r) ReEps 
@@ -89,17 +90,17 @@ re str =
 
 
       parseAtom = memoize 2 $
-                      (\_ c _ -> ReCharSet (negSet c)) <$> 
+                      (\_ c _ -> ReCharSet (CS.neg c)) <$> 
                          text "[^" <*> parseClass <*> text "]" 
                   <|> (\_ c _ -> ReCharSet c) <$> 
                          text "[" <*> parseClass <*> text "]"
                   <|> (\r _ -> ReRep r) <$> parseAtom <*> text "*"
                   <|> (\r _ -> r <> ReRep r) <$> parseAtom <*> text "+"
                   <|> (\r _ -> ReOr r ReEps) <$> parseAtom <*> text "?"
-                  <|> (\_ c -> ReCharSet (singletonSet c)) <$> text "\\" <*> specialChar 
-                  <|> (\_ -> ReCharSet universalSet) <$>
+                  <|> (\_ c -> ReCharSet (CS.singleton c)) <$> text "\\" <*> specialChar 
+                  <|> (\_ -> ReCharSet CS.universal) <$>
                          text "."
-                  <|> (\c -> ReCharSet (singletonSet c)) <$> normalChar 
+                  <|> (\c -> ReCharSet (CS.singleton c)) <$> normalChar 
                   <|> (\_ r _ -> r) <$>
                          text "(" <*> parseRE <*> text ")"
           where
@@ -108,13 +109,13 @@ re str =
             normalChar = charOf (\x -> x `notElem` specialSymbols)
 
       parseClass = memoize 3 $
-                       (\_ c cs' -> unionSet (singletonSet c) cs') <$>
+                       (\_ c cs' ->  CS.singleton c `CS.union` cs') <$>
                          text "\\" <*> specialChar <*> parseClass 
-                   <|> (\s _ e cs' -> unionSet (charSetRange s e) cs') <$>
+                   <|> (\s _ e cs' -> CS.charSetRange s e `CS.union` cs') <$>
                          normalChar <*> text "-" <*> normalChar <*> parseClass
-                   <|> (\c cs' -> unionSet (singletonSet c) cs') <$>
+                   <|> (\c cs' -> CS.singleton c `CS.union` cs') <$>
                          normalChar <*> parseClass 
-                   <|> (\_ -> emptySet ) <$> text "" 
+                   <|> (\_ -> CS.empty ) <$> text "" 
           where
             specialSymbols = "[]\\-"
             specialChar = charOf (\x -> x `elem` specialSymbols)
@@ -191,13 +192,13 @@ compile x =
 
       opt (ReOr x y) =
           case (opt x, opt y) of 
-            (ReCharSet cs, ReCharSet ds) -> ReCharSet $ unionSet cs ds 
+            (ReCharSet cs, ReCharSet ds) -> ReCharSet $ CS.union cs ds 
             (ReNull, y') -> y' 
             (x', ReNull) -> x'
             (x',y')                      -> ReOr x' y'
       opt (ReAnd x y) = 
           case (opt x, opt y) of 
-            (ReCharSet cs, ReCharSet ds) -> ReCharSet $ intersectSet cs ds 
+            (ReCharSet cs, ReCharSet ds) -> ReCharSet $ CS.intersect cs ds 
             (x', y')                     -> ReAnd x' y'
       
       opt (ReNot x) =
@@ -332,15 +333,15 @@ productConstruction (i,j) (tr1,tr2) =
     [ ((j1,j2), Lab common (j1',j2'))
           | (j1,Lab c1 j1') <- tr1
           , (j2,Lab c2 j2') <- tr2
-          , common <- [intersectSet c1 c2]
-          , not (isEmptySet common) ] 
+          , common <- [CS.intersect c1 c2]
+          , not (CS.isEmpty common) ] 
 
 -- determinize :: Ord a => Automaton a -> Automaton (S.Set a)
 determinize (A init finals trans) = -- (\s -> trace (show (A init finals trans) ++ show s) s)$
     let (sts, trs) = go (S.singleton init) [] [] 
         finalsS    = S.fromList finals 
         deadStates = sts L.\\ [ i | (i,_) <- trs ]
-        deadTrans  = [ (i, Lab universalSet S.empty) | i <- deadStates ] 
+        deadTrans  = [ (i, Lab CS.universal S.empty) | i <- deadStates ] 
     in A (S.singleton init) 
          [ s | s <- sts, not $ S.null (S.intersection finalsS s) ]
          (deadTrans ++ trs)
@@ -348,8 +349,8 @@ determinize (A init finals trans) = -- (\s -> trace (show (A init finals trans) 
       combineTranses x y =
           do { (c1, j1) <- x
              ; (c2, j2) <- y
-             ; let common = intersectSet c1 c2 
-             ; if isEmptySet common then 
+             ; let common = CS.intersect c1 c2 
+             ; if CS.isEmpty common then 
                    []
                else 
                    return (common, j1 `S.union` j2) }
@@ -368,7 +369,7 @@ determinize (A init finals trans) = -- (\s -> trace (show (A init finals trans) 
       lookupTrans a =
           case M.lookup a transMap of
             Just v -> v 
-            Nothing -> [(universalSet, S.empty)]
+            Nothing -> [(CS.universal, S.empty)]
 
       transMap = M.map completion $ M.fromListWith separateTranses $ 
                     (map (\(i,Lab c j) -> (i,[(c,S.singleton j)])) trans 
@@ -376,23 +377,23 @@ determinize (A init finals trans) = -- (\s -> trace (show (A init finals trans) 
           where
             sts       = states trans 
             deadState = sts L.\\ [ i | (i,_) <- trans ]
-            deadTrans = [ (i,[ (universalSet, S.empty) ]) | i <- deadState ]
+            deadTrans = [ (i,[ (CS.universal, S.empty) ]) | i <- deadState ]
       
       separateTranses x y = snub $ 
           do { (c1, j1) <- x
              ; (c2, j2) <- y
-             ; let common = intersectSet c1 c2 
-             ; let propC1 = intersectSet c1 (negSet common)
-             ; let propC2 = intersectSet c2 (negSet common)
-             ; let u c j = if isEmptySet c then [] else return (c,j)
+             ; let common = CS.intersect c1 c2 
+             ; let propC1 = CS.intersect c1 (CS.neg common)
+             ; let propC2 = CS.intersect c2 (CS.neg common)
+             ; let u c j = if CS.isEmpty c then [] else return (c,j)
              ; u common (j1 `S.union` j2) `mplus` u propC1 j1 `mplus` u propC2 j2  }
 
                        
       completion cjs = 
-          let common = foldr (\(c,_) r -> unionSet c r) emptySet cjs
-              rest = negSet common
+          let common = foldr (\(c,_) r -> CS.union c r) CS.empty cjs
+              rest   = CS.neg common
           in -- trace (">> " ++ show cjs ++ " " ++ show rest) $
-             if isEmptySet rest then 
+             if CS.isEmpty rest then 
                  cjs
              else 
                  (rest,S.empty):cjs 

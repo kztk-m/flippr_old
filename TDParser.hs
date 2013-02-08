@@ -3,7 +3,6 @@ A Parser Combinator by R.A.Frost's Top-down parsing
 
 Some of codes are just borrowed from 
 http://cs.uwindsor.ca/~richard/PUBLICATIONS/Demonstration.hs
-
 -}
 
 {-# LANGUAGE FlexibleContexts, RankNTypes, GADTs, KindSignatures  #-}
@@ -127,6 +126,9 @@ data Parser (m :: * -> *) k a where
     ParseMemo     :: Typeable a => Key -> Parser m k a -> Parser m k a 
     ParseParsed   :: Parser m k a      -> Parser m k String 
     ParsePosition :: Parser m k (Int,Int,Int)
+    -- Internal use 
+    ParseCAlt     :: [(Char, Parser m k a)] -> Parser m k a 
+    
 
 instance Functor (Parser m k) where 
     fmap f x = ParseSeq (ParsePure f) x 

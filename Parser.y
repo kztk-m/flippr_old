@@ -55,12 +55,6 @@ import Name
     "then"   { Key _ "then" }
     "else"   { Key _ "else" }
 
-    -- "union"      { Ident _ "union" }
-    -- "intersect"  { Ident _ "intersect" }
-    -- "re"         { Ident _ "re" }
-    -- "many"       { Ident _ "many" } 
-    -- "\\\\"   { Sym _ "\\\\" }   
-
     "<="     { Sym _ "<=" }
     ">="     { Sym _ ">=" }
     "<"      { Sym _ "<"  }
@@ -70,7 +64,6 @@ import Name
 
     "&&"     { Sym _ "&&" }
     "||"     { Sym _ "||" }
---    "not"    { Ident _ "not" }
 
     "|"      { Sym _ "|" } 
 
@@ -149,13 +142,7 @@ Alt : Seq "<+" Alt { EAltL (mEE $1 $3) $1 $3 }
     | Seq          { $1 } 
 
 Seq : App "<>" Seq  { ESeq (mEE $1 $3) $1 $3 }
-    -- | App "<>*" Seq { let i = (mEE $1 $3) in ESeq i $1 (ESeq i (EVar i (Name "spaces")  []) $3) }
-    -- | App "<>+" Seq { let i = (mEE $1 $3) in ESeq i $1 (ESeq i (EVar i (Name "spaces1") 
---                                                                         []) $3) }
     | App           { $1 } 
-
--- Ann : App "@@" App       { EReify (mEE $1 $3) $3 $1 }
---     | App                { $1 } 
 
 App : ident  Atoms       { EVar (mTE $1 (last $2)) (Name (str $1)) $2 } 
     | cident Atoms       { ECon (mTE $1 $ last $2) (Name (str $1)) $2 }
@@ -185,22 +172,6 @@ Atoms : Atom Atoms { $1 : $2 }
 
 ZAtoms : Atoms { $1 }
        |       { [] } 
-
--- RegEx : RegEx bq "union" bq RegSeq     {REOr  (m $1 $5) $1 $5}
---       | RegEx bq "intersect" bq RegSeq {REAnd (m $1 $5) $1 $5}
---       | RegEx "\\\\" RegSeq            {RESub (m $1 $3) $1 $3}
---       | RegSeq                         { $1 }
-
--- RegSeq : RegApp "<>" RegSeq            {REThen (m $1 $3) $1 $3}
---        | RegApp                        { $1 }
-
--- RegApp : "union"      RegAtom RegAtom {REOr  (m $1 $3) $2 $3}
---        | "intersect"  RegAtom RegAtom {REAnd (m $1 $3) $2 $3}
---        | "many"       RegAtom         {RERep (m $1 $2) $2 }
---        | "re"         string          {REp   (m $1 $2) (str $2) }
-
--- RegAtom : "(" RegEx ")" { $2 }
-      
 
 {
 num (Number _ n) = n 

@@ -55,7 +55,7 @@ data Ty = TyVar Int
 
 primitiveMapping 
     = [ (Name n, [c,c], c) | n <- binOps ]
-      ++ [ (Name "is", [c],s) ]
+      ++ [ (Name "chars", [c],s) ]
       ++ [ (Name "not", [c],c) ]
       ++ [ (Name n, [s,s],s) | n <- binCOps ]
       ++ [ (Name n, [],s) | n <- nullCOps ]      
@@ -63,15 +63,23 @@ primitiveMapping
       ++ [ (Name "many", [r], r) ]
       ++ [ (Name "re", [c], r) ] 
     where
-      binROps  = [ "\\\\", "union", "intersect" ]
+      binROps  = [ "\\\\", "union", "intersect", "followedBy" ]
       binOps   = [ "==", "/=", "<=", ">=", "<", ">", "&&", "||"]
       binCOps  = [ "andalso", "orelse", "butnot" ]
-      nullCOps = [ "anyChar", "none"
-                 -- From Data.Char 
-                 , "isSpace", "isAlpha", "isAlphaNum"
-                 , "isLower", "isUpper", "isPrint", "isDigit"
-                 , "isOctDigit", "isHexDigit", "isLetter", "isMark"
-                 , "isNumber", "isPunctuation", "isSymbol", "isSeparator" ]
+      nullCOps = [ "allChars", "noChars", 
+                   "spaceChars", "alphaChars", "alphaNumChars", 
+                   "lowerChars", "upperChars", "printChars", "digitChars", 
+                   "octDigitChars", "hexDigitChars", "letterChars", 
+                   "markChars", "numberChars", "punctuationChars", 
+                   "symbolChars", "separatorChars", 
+                   "asciiChars", "asciiLowerChars", "asciiUpperChars", 
+                   "latin1Chars" ]
+      -- nullCOps = [ "anyChar", "none"
+      --            -- From Data.Char 
+      --            , "isSpace", "isAlpha", "isAlphaNum"
+      --            , "isLower", "isUpper", "isPrint", "isDigit"
+      --            , "isOctDigit", "isHexDigit", "isLetter", "isMark"
+      --            , "isNumber", "isPunctuation", "isSymbol", "isSeparator" ]
       r = Ty TyReg 
       c = Ty TyContext 
       d = Ty TyDocument 

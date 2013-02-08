@@ -71,6 +71,7 @@ invert prog_ sign =
 
       invE e = error $ show $ pprExp 0 e 
 
+      -- FIXME: Change it to take CharSet
 
       invChE (EVar _ (Name "is") [EChar _ c]) =
           PChIs c
