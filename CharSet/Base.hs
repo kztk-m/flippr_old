@@ -32,7 +32,7 @@ charSetRange s e =
         CharSet [s,succ e]
 
 instance Show CharSet where 
-    show (CharSet b) = showCharSet b
+    show (CharSet b) = "["++showCharSet b++"]"
     
 showCharSet []                  = "*empty*"
 showCharSet [x] | x == minBound = "*all*"
@@ -46,8 +46,8 @@ showCharSet xs = go xs Nothing
         | otherwise   = showC y++"-"++showC (pred x) ++ go xs Nothing 
       go (x:xs) Nothing = go xs (Just x)
       
-showC c | isPrint c = [c]
-        | otherwise = printf "\\%0d" (ord c)
+showC c | isPrint c && isAscii c = [c]
+        | otherwise              = printf "\\%0d" (ord c)
       
 
 intersect (CharSet bs1) (CharSet bs2) = CharSet $ merge bs1 bs2 False False

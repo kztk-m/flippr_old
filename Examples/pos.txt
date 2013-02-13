@@ -17,8 +17,8 @@ parensIf b d = if b then parens d else d ;
 manyParens d = d <+ parens (manyParens d);
 
 parens d = text "(" <> nest 1 (nil <> d <> nil) <> text ")";
-space = (text " " <+ charOf (isSpace `butnot` is ' ')) <> nil;
-nil = text "" <+ (charOf isSpace <> nil);
+space = (text " " <+ charOf (spaceChars `butnot` char ' ')) <> nil;
+nil = text "" <+ (charOf spaceChars <> nil);
 
 line' = line <+ text "" ; 
 space' = space <+ text "";

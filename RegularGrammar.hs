@@ -71,56 +71,58 @@ rchar c = ReCharSet (CS.singleton c)
 rtext :: String -> Reg
 rtext = foldr (\a r -> rchar a <> r) ReEps 
 
--- | The function |re| parses regular expresions. 
-re :: String -> Reg 
-re str = 
-    case runParser parseRE str of
-      Left s  -> error s 
-      Right r -> r 
-    where
-      parseRE = memoize 0 $
-                      (\x _ y -> ReOr x y)  <$> parseRE <*> text "|" <*> parseSeq
-                  <|> (\x _ y -> ReAnd x y) <$> parseRE <*> text "&" <*> parseSeq 
-                  <|> (\x _ y -> ReAnd x (ReNot y)) <$> parseRE <*> text "#" <*> parseSeq
-                  <|> parseSeq 
 
-      parseSeq = memoize 1 $
-                     ReThen <$> parseAtom <*> parseSeq 
-                 <|> (\_ -> ReEps) <$> text ""
+-- -- | The function |re| parses regular expresions. 
+-- re :: String -> Reg 
+-- re str = 
+--     case runParser parseRE str of
+--       Left s  -> error s 
+--       Right r -> r 
+--     where
+--       parseRE = memoize 0 $
+--                       (\x _ y -> ReOr x y)  <$> parseRE <*> text "|" <*> parseSeq
+--                   <|> (\x _ y -> ReAnd x y) <$> parseRE <*> text "&" <*> parseSeq 
+--                   <|> (\x _ y -> ReAnd x (ReNot y)) <$> parseRE <*> text "#" <*> parseSeq
+--                   <|> parseSeq 
+
+--       parseSeq = memoize 1 $
+--                      ReThen <$> parseAtom <*> parseSeq 
+--                  <|> (\_ -> ReEps) <$> text ""
 
 
-      parseAtom = memoize 2 $
-                      (\_ c _ -> ReCharSet (CS.neg c)) <$> 
-                         text "[^" <*> parseClass <*> text "]" 
-                  <|> (\_ c _ -> ReCharSet c) <$> 
-                         text "[" <*> parseClass <*> text "]"
-                  <|> (\r _ -> ReRep r) <$> parseAtom <*> text "*"
-                  <|> (\r _ -> r <> ReRep r) <$> parseAtom <*> text "+"
-                  <|> (\r _ -> ReOr r ReEps) <$> parseAtom <*> text "?"
-                  <|> (\_ c -> ReCharSet (CS.singleton c)) <$> text "\\" <*> specialChar 
-                  <|> (\_ -> ReCharSet CS.universal) <$>
-                         text "."
-                  <|> (\c -> ReCharSet (CS.singleton c)) <$> normalChar 
-                  <|> (\_ r _ -> r) <$>
-                         text "(" <*> parseRE <*> text ")"
-          where
-            specialSymbols = "(|)[].+*?\\&#"
-            specialChar = charOf (\x -> x `elem` specialSymbols)
-            normalChar = charOf (\x -> x `notElem` specialSymbols)
+--       parseAtom = memoize 2 $
+--                       (\_ c _ -> ReCharSet (CS.neg c)) <$> 
+--                          text "[^" <*> parseClass <*> text "]" 
+--                   <|> (\_ c _ -> ReCharSet c) <$> 
+--                          text "[" <*> parseClass <*> text "]"
+--                   <|> (\r _ -> ReRep r) <$> parseAtom <*> text "*"
+--                   <|> (\r _ -> r <> ReRep r) <$> parseAtom <*> text "+"
+--                   <|> (\r _ -> ReOr r ReEps) <$> parseAtom <*> text "?"
+--                   <|> (\_ c -> ReCharSet (CS.singleton c)) <$> text "\\" <*> specialChar 
+--                   <|> (\_ -> ReCharSet CS.universal) <$>
+--                          text "."
+--                   <|> (\c -> ReCharSet (CS.singleton c)) <$> normalChar 
+--                   <|> (\_ r _ -> r) <$>
+--                          text "(" <*> parseRE <*> text ")"
+--           where
+--             specialSymbols = "(|)[].+*?\\&#"
+--             specialChar = charOf (\x -> x `elem` specialSymbols)
+--             normalChar = charOf (\x -> x `notElem` specialSymbols)
 
-      parseClass = memoize 3 $
-                       (\_ c cs' ->  CS.singleton c `CS.union` cs') <$>
-                         text "\\" <*> specialChar <*> parseClass 
-                   <|> (\s _ e cs' -> CS.charSetRange s e `CS.union` cs') <$>
-                         normalChar <*> text "-" <*> normalChar <*> parseClass
-                   <|> (\c cs' -> CS.singleton c `CS.union` cs') <$>
-                         normalChar <*> parseClass 
-                   <|> (\_ -> CS.empty ) <$> text "" 
-          where
-            specialSymbols = "[]\\-"
-            specialChar = charOf (\x -> x `elem` specialSymbols)
-            normalChar  = charOf (\x -> x `notElem` specialSymbols)
+--       parseClass = memoize 3 $
+--                        (\_ c cs' ->  CS.singleton c `CS.union` cs') <$>
+--                          text "\\" <*> specialChar <*> parseClass 
+--                    <|> (\s _ e cs' -> CS.charSetRange s e `CS.union` cs') <$>
+--                          normalChar <*> text "-" <*> normalChar <*> parseClass
+--                    <|> (\c cs' -> CS.singleton c `CS.union` cs') <$>
+--                          normalChar <*> parseClass 
+--                    <|> (\_ -> CS.empty ) <$> text "" 
+--           where
+--             specialSymbols = "[]\\-"
+--             specialChar = charOf (\x -> x `elem` specialSymbols)
+--             normalChar  = charOf (\x -> x `notElem` specialSymbols)
                                                
+        
 -- | Transition-to in automata.                          
 data Trans a = Eps a 
              | Lab CharSet a 
@@ -463,7 +465,7 @@ toCFG am =
                 map f cs 
               where
                 eps = PS.ParseFmap PS.SEmpty [PS.ParseText ""]
-                f (c,j) = PS.ParseFmap PS.SAppend [ PS.ParseFmap PS.SSingle [PS.ParseCharOf (PS.PChIn c)]
+                f (c,j) = PS.ParseFmap PS.SAppend [ PS.ParseFmap PS.SSingle [PS.ParseCharOf c]
                                                   , PS.ParseNTerm (toName j)]
 
           

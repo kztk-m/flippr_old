@@ -4,18 +4,22 @@ pprMain [] = nil;
 pprMain (s : x) = nil <> p s x <> nil;
 
 p s []     = pprInt s;
-p s (a:x)  = pprInt s <> sp <> nil <> p a x ; 
+p s (a:x)  = pprInt s <> sep <> nil <> p a x ; 
 
 -- 
 -- text x = text (x @@ anystring)
 --
 pprInt s = text (bij i2a s @@ re "[0-9]+");
 
-sp = text " " <+ charOf (isSpace `butnot` is ' ');
-nil = text "" <+ ((comment <+ sp) <> nil) ;
+sep = space <+ comments;
+comments = nil <+ (nil <> comment <> comments);
+space = (text " " <+ charOf (spaceChars `butnot` chars " ")) <> nil;
+nil   = text "" <+ space;
+
+-- comment generator 
 comment = lineComment <+ blockCommentGen "{-" "-}";
 lineComment  = text "--" <> nbstring;
-nbstring = text "" <+ charOf (anyChar `butnot` is '\n') <> nbstring;
+nbstring = text "" <+ charOf (allChars `butnot` char '\n') <> nbstring;
 
 blockCommentGen open close
     = text open <> blockCommentIn open close <> text close;
@@ -28,12 +32,12 @@ blockCommentIn open close =
     <+ text open <> blockCommentIn open close <> text close <> blockCommentIn open close;
  
 safeChar (o:os) (c:cs)
-    = charOf (anyChar `butnot` (is o `orelse` is c));
+    = charOf (allChars `butnot` (char o `orelse` char c));
 notStarting (c:[]) 
-    = charOf (anyChar `butnot` is c);
+    = charOf (allChars `butnot` char c);
 notStarting (c:d:ds)
-    = charOf (is c) <> notStartingWork d ds; 
+    = charOf (char c) <> notStartingWork d ds; 
 notStartingWork c []
-    = charOf (anyChar `butnot` is c);
+    = charOf (allChars `butnot` char c);
 notStartingWork c (d:ds)
-    = charOf (anyChar `butnot` is c) <+ charOf (is c) <> notStartingWork d ds;
+    = charOf (allChars `butnot` char c) <+ charOf (char c) <> notStartingWork d ds;

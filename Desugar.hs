@@ -382,10 +382,12 @@ inline (prog, sign) = ( inlinedProg++unprocedProg, sign )
       inlinable f 
           | f == mainFunc 
               = False 
-          | [ps] <- [ ps | Decl _ g ps _ <- prog, g == f ]
-                 = null [ c | PCon _ c _ <- ps ]
-                   &&  not (isRecursive f) &&  not (null ps)
-          | otherwise = False 
+          | null [ ps | Decl _ g ps _ <- prog, g == f] =
+            False 
+          | otherwise =
+            all (\ps -> null [ c | PCon _ c _ <- ps ] &&
+                        not (isRecursive f) && (length ps <= 1 ))
+             [ ps | Decl _ g ps _ <- prog, g == f]
 
       -- takeDocuments f = 
       --     case lookup f tMap of 

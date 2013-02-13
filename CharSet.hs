@@ -7,7 +7,7 @@ module CharSet (
   module CharSet.Base,
   spaceChars, alphaChars, alphaNumChars, controlChars, 
   lowerChars, upperChars, printChars, digitChars, 
-  hexDigitChars, octDigitChars, markChars, 
+  hexDigitChars, octDigitChars, markChars, letterChars, 
   numberChars, punctuationChars, symbolChars, separatorChars, 
   asciiChars, asciiUpperChars, asciiLowerChars, latin1Chars               
   ) where

@@ -9,10 +9,17 @@ import Data.Maybe
 
 import qualified Data.Set as S 
 
+import Data.Graph 
+
 import Name 
 import Syntax
 import ParserSyntax 
 import qualified CharSet as CS
+
+import Composable 
+import Debug.Trace 
+
+import Inverter
 
 codeGen :: [String] -> Prog a -> (Name,ParseProg) -> String 
 codeGen imps ppr parser = 
@@ -50,8 +57,8 @@ parseStub = pprStub ++ unlines
         "",
         "import TDParser hiding (text, charOf, parsedString)", 
         "import qualified TDParser as T (text, charOf, parsedString)", 
-        "import qualified CharSet as  CS (member, CharSet(..))",
-        "import RegularGrammar (re, intersect, union, (\\\\))" ]
+        "import qualified CharSet as CS"
+      ]
                    
       
 codeGenPpr :: [String] -> Prog a -> String 
@@ -64,8 +71,41 @@ codeGenParse imps parser =
 
 
 codeGenPprBase :: Prog a -> String 
-codeGenPprBase prog = 
-    pretty 80 $ pprProg prog 
+codeGenPprBase prog_ = 
+    pretty 80 $ pprProg (filter isReachableD prog)
+    where
+      prog = conv prog_
+      
+      conv :: Prog a -> Prog a 
+      conv = map (\ (Decl i n ps e) -> Decl i n ps (f e))
+        where
+          f (EAltL _ e _)  = f e 
+          f (EReify i _ e) = EText i (f e)
+          f (ECharOf i e)  = let CS.CharSet cs = evalCE e 
+                             in case cs of 
+                               []  -> EVar i (Name "undefined") []
+                               c:_ -> EText i (EString i [c])
+          f e = composOp f e 
+          
+      
+      main = head $ [ f | Decl _ f _ _ <- prog ]
+      
+      (callGraph, v2n, k2v) =
+        graphFromEdges $ 
+          [ (f, f, S.toList $ S.fromList $ concat [ freeVarsRHS d | d@(Decl _ g _ _) <- prog, g == f ])
+            | f <- functions ]
+        where
+          functions =  S.toList $ S.fromList [ f | Decl _ f _ _ <- prog ]
+      
+      isReachableD (Decl _ f _ _) = isReachable f 
+
+      isReachable g =
+        case k2v g of
+          Just v -> 
+            path callGraph (fromJust $ k2v main) v 
+          Nothing -> 
+            False
+
     -- where
     --   ppr ds = foldDoc (\x y -> x <> text "\n\n" <> y) (map pprD ds) 
       -- pprD (Decl _ f ps e) = 
@@ -166,9 +206,15 @@ codeGenParseBase (mainFunc, prog) =
             
       pprP (ParseEmpty)     = text "empty"
       pprP (ParseText s)    = text $ "T.text " ++ (show s) 
-      pprP (ParseCharOf n) =
-          text "T.charOf" <+> pprChE 3 n 
-
+      pprP (ParseCharOf cs) =
+          text "T.charOf" <+> f cs
+        where
+          f c@(CS.CharSet cs)
+            | c == CS.spaceChars = text "CS.spaceChars" 
+            | c == CS.alphaChars = text "CS.alphaChars" 
+            | otherwise = 
+              parens (text "CS.CharSet" <+> text (show cs) <+> 
+                      text "{-" <+> text (show (CS.CharSet cs)) <+> text "-}" )
       pprP (ParsedString p) =
           text "T.parsedString" <+> pprP p
       pprP (ParseNTerm f)   = encName f 
@@ -250,21 +296,21 @@ codeGenParseBase (mainFunc, prog) =
             conv (PPCon c ps) = parens $ text (show c) <+> (foldDoc (<+>) $ map conv ps)
       
           
-pprChE i (PChPrim f []) = text (show f) 
-pprChE i (PChPrim (Name "andalso") [x,y]) 
-    = parensWhen (i >= 2) $
-       pprChE 1 x <+> text "`andalso`" <+> pprChE 2 y 
-pprChE i (PChPrim (Name "orelse") [x,y]) 
-    = parensWhen (i >= 2) $
-       pprChE 1 x <+> text "`orelse`" <+> pprChE 2 y 
-pprChE i (PChPrim (Name "butnot") [x,y]) 
-    = parensWhen (i >= 2) $
-       pprChE 1 x <+> text "`butnot`" <+> pprChE 2 y       
-pprChE i (PChIs c)   = parensWhen (i >= 3) $ text "is" <+> text (show c)
-pprChE i (PChIn (CS.CharSet cs)) = 
-    parensWhen (i >= 3) $ text "flip CS.member" <+>
-         parens (text "CS.CharSet" <+> text (show cs) <+> text "{-" <+> text (show (CS.CharSet cs)) <+> text "-}" )
-pprChE i p = error $ show p
+-- pprChE i (PChPrim f []) = text (show f) 
+-- pprChE i (PChPrim (Name "andalso") [x,y]) 
+--     = parensWhen (i >= 2) $
+--        pprChE 1 x <+> text "`andalso`" <+> pprChE 2 y 
+-- pprChE i (PChPrim (Name "orelse") [x,y]) 
+--     = parensWhen (i >= 2) $
+--        pprChE 1 x <+> text "`orelse`" <+> pprChE 2 y 
+-- pprChE i (PChPrim (Name "butnot") [x,y]) 
+--     = parensWhen (i >= 2) $
+--        pprChE 1 x <+> text "`butnot`" <+> pprChE 2 y       
+-- pprChE i (PChIs c)   = parensWhen (i >= 3) $ text "is" <+> text (show c)
+-- pprChE i (PChIn (CS.CharSet cs)) = 
+--     parensWhen (i >= 3) $ text "flip CS.member" <+>
+--          parens (text "CS.CharSet" <+> text (show cs) <+> text "{-" <+> text (show (CS.CharSet cs)) <+> text "-}" )
+-- pprChE i p = error $ show p
 
 
 -- codeGenParse' :: (Name, ParseProg) -> String 

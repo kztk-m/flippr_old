@@ -25,7 +25,7 @@ import System.Console.GetOpt
 version = "0.1.1"
 
 predefinedFunctions = 
-    "__line__ = charOf isSpace <> (text \"\" <+ __line__); "
+    "__line__ = charOf spaceChars <> (text \"\" <+ __line__); "
 
 
 showType (n,ts,t) =

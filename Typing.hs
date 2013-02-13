@@ -56,6 +56,8 @@ data Ty = TyVar Int
 primitiveMapping 
     = [ (Name n, [c,c], c) | n <- binOps ]
       ++ [ (Name "chars", [c],s) ]
+      ++ [ (Name "char",  [c],s) ]
+      ++ [ (Name "range",  [c,c],s) ]
       ++ [ (Name "not", [c],c) ]
       ++ [ (Name n, [s,s],s) | n <- binCOps ]
       ++ [ (Name n, [],s) | n <- nullCOps ]      

@@ -1,5 +1,5 @@
--- data E = Minus E E | Div E E | One | Zero 
--- 
+-- data E = Minus E E | Div E E | One 
+--
 
 pprMain x = nil <> ppr 5 x <> nil;
 ppr  i x = manyParens (ppr' i x);
@@ -15,9 +15,11 @@ parensIf b x = if b then parens x else x;
 
 manyParens d = d <+ parens (manyParens d);
 parens d = text "(" <> nest 1 (nil <> d <> nil) <> text ")";
-space = (text " " <+ charOf (isSpace `butnot` is ' ')) <> nil;
-nil = text "" <+ (charOf isSpace <> nil);
+space = (text " " <+ charOf nospace) <> nil;
+nil = text "" <+ (charOf spaceChars <> nil);
 
-line' = line <+ text "" ; 
+nospace = spaceChars `butnot` chars " ";
+
+line'  = line <+ text "" ; 
 space' = space <+ text "";
 

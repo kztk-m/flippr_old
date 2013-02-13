@@ -31,6 +31,9 @@ import System.IO.Unsafe
 import Control.DeepSeq 
 
 import Debug.Trace 
+
+import CharSet (CharSet)
+import qualified CharSet as CS 
 ----------------------------------------------------
 
 
@@ -119,15 +122,15 @@ type ParseFunc m k a
 data Parser (m :: * -> *) k a where 
     ParseEmpty    :: Parser m k a 
     ParsePure     :: a -> Parser m k a 
-    ParseCharOf   :: (Char -> Bool) -> Parser m k Char 
+    ParseCharOf   :: CharSet -> Parser m k Char 
     ParseText     :: String -> Parser m k String 
     ParseAlt      :: Parser m k a -> Parser m k a -> Parser m k a 
     ParseSeq      :: Parser m k (a->b) -> Parser m k a -> Parser m k b 
     ParseMemo     :: Typeable a => Key -> Parser m k a -> Parser m k a 
     ParseParsed   :: Parser m k a      -> Parser m k String 
     ParsePosition :: Parser m k (Int,Int,Int)
-    -- Internal use 
-    ParseCAlt     :: [(Char, Parser m k a)] -> Parser m k a 
+    -- FIXME: Use the following for efficiency?
+    -- ParseCAlt     :: [(Char, Parser m k a)] -> Parser m k a 
     
 
 instance Functor (Parser m k) where 
@@ -148,7 +151,7 @@ text = ParseText
 memoize :: (Typeable a, Enum k) => k -> Parser m k a -> Parser m k a 
 memoize k p = ParseMemo (fromEnum k) p
 
-charOf :: (Char -> Bool) -> Parser m k Char 
+charOf :: CharSet -> Parser m k Char 
 charOf = ParseCharOf 
 
 parsedString = ParseParsed 
@@ -188,7 +191,7 @@ parse f (ParseCharOf p) context (InputBuffer rest memos pos lc cc rlen) =
     case f of 
       End -> 
           case rest of 
-            [x] | p x -> 
+            [x] | x `CS.member` p -> 
                     let (lc',cc') = nextLC (lc,cc) x
                         nextIB = InputBuffer [] [] (pos + rlen) lc' cc' 0 
                     in return $ ( emptyCuts, singletonE nextIB [x] x)
@@ -196,7 +199,7 @@ parse f (ParseCharOf p) context (InputBuffer rest memos pos lc cc rlen) =
                 return $ parseErr' (lc,cc)
       Middle -> 
           case rest of 
-            x:xs | p x -> 
+            x:xs | x `CS.member` p -> 
                      let (lc',cc') = nextLC (lc,cc) x
                          nextIB = InputBuffer xs (tail memos) (pos+1) lc' cc' (rlen-1)
                      in return $ ( emptyCuts, singletonE nextIB [x] x) 

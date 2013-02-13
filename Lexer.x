@@ -14,8 +14,8 @@ $alpha = [a-zA-Z]
 -- $graphic    = $printable # $white
 -- @string     = \" ($graphic # \")* \"
 
-@string = \" ( ($printable # [\"\\]) | "\n" | "\t" | "\r" | "\" [\"] )* \" --"
-@char = \' ( ($printable # [\'\\]) | "\n" | "\t" | "\r" | "\" [\"] ) \' --"
+@string = \" ( ($printable # [\"\\]) | "\" "\" | "\n" | "\t" | "\r" | "\" [\"] )* \" --"
+@char = \' ( ($printable # [\'\\]) | "\" "\" | "\n" | "\t" | "\r" | "\" [\"] ) \' --"
 @test = " "
 
 tokens :- 

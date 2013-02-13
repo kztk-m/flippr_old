@@ -10,7 +10,6 @@ module ParserSyntax
      ParseExp(..), 
      FExp(..),
      PPat(..),
-     PChExp(..)
     ) where
 
 import Name 
@@ -23,7 +22,8 @@ data ParseDecl = ParseDecl Name ParseExp
 data ParseExp = ParseFmap   FExp     [ParseExp] -- f <$> e1 <*> e2 <*> .. <*> en 
               | ParseAlt    ParseExp ParseExp   -- e1 <|> e2 
               | ParseText   String              
-              | ParseCharOf PChExp               -- charOf n. n must be of Char -> Bool
+--              | ParseCharOf PChExp               -- charOf n. n must be of Char -> Bool
+              | ParseCharOf CharSet 
               | ParsedString ParseExp           -- retriving a parsed string 
               | ParseEmpty                      -- empty (always fail)
               | ParseNTerm  Name                
@@ -45,10 +45,10 @@ data PPat = PPVar Name
           | PPPlaceHolder     -- PlaceHolder of "position information"
             deriving Show 
 
--- | We assume that a parser supports character classes. 
-data PChExp = PChPrim Name [PChExp]
-            | PChIs        Char
-            | PChIn        CharSet 
-              deriving Show 
+-- -- | We assume that a parser supports character classes. 
+-- data PChExp = PChPrim Name [PChExp]
+--             | PChIs        Char
+--             | PChIn        CharSet 
+--               deriving Show 
 
 

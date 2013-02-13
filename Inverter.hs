@@ -1,7 +1,7 @@
 {-|
 This module implements program inversion used in FliPpr. 
 -}
-module Inverter (invert) where
+module Inverter (invert,evalCE) where
       
 import Data.List hiding (intersect, union, (\\))
 import Syntax
@@ -10,10 +10,14 @@ import ParserSyntax
 
 import Control.Monad.State 
 import RegularGrammar 
+import RegexParser 
 
 import Typing 
 
 import qualified Data.Map as M 
+
+import CharSet (CharSet)
+import qualified CharSet as CS 
 
 invert :: Ord a => Prog a -> [(Name,[Type],Type)] -> (Name, ParseProg)
 invert prog_ sign = 
@@ -67,16 +71,16 @@ invert prog_ sign =
 
       invE (EAltL _ e1 e2)       = liftM2 ParseAlt (invE e1) (invE e2)
 
-      invE (ECharOf _ n) = return $ ParseFmap FIgnore [ParseCharOf (invChE n)]
+      invE (ECharOf _ n) = return $ ParseFmap FIgnore [ParseCharOf (evalCE n)]
 
       invE e = error $ show $ pprExp 0 e 
 
       -- FIXME: Change it to take CharSet
 
-      invChE (EVar _ (Name "is") [EChar _ c]) =
-          PChIs c
-      invChE (EVar _ f es) =
-          PChPrim f (map invChE es)
+      -- invChE (EVar _ (Name "is") [EChar _ c]) =
+      --     PChIs c
+      -- invChE (EVar _ f es) =
+      --     PChPrim f (map invChE es)
 
             
       invRE (EVar _ f []) = do { return $ ParseNTerm f }
@@ -90,7 +94,7 @@ invert prog_ sign =
                                ; return $ ParseNTerm n }
                     }
           where
-            go (EVar _ (Name "re") [EString _ s])  = re s 
+            go (EVar _ (Name "re") [EString _ s])  = parseRE s 
             go (EVar _ (Name "intersect") [e1,e2]) = intersect (go e1) (go e2)
             go (EVar _ (Name "union")     [e1,e2]) = union     (go e1) (go e2)
             go (EVar _ (Name "\\\\")      [e1,e2]) = go e1 \\ go e2 
@@ -104,3 +108,43 @@ invert prog_ sign =
       -- invChE (CEAnd _ e1 e2) = PChAnd (invChE e1) (invChE e2)
       -- invChE (CEOr  _ e1 e2) = PChOr  (invChE e1) (invChE e2)
       -- invChE (CEWithout _ e1 e2) = PChWithout (invChE e1) (invChE e2)
+
+
+evalCE (EVar _ (Name "chars") [EString _ s])        = parseClass s  
+evalCE (EVar _ (Name "char")  [EChar _ c])          = CS.singleton c 
+evalCE (EVar _ (Name "range") [EChar _ s, EChar _ e]) = CS.charSetRange s e 
+
+evalCE (EVar _ (Name s) [e1,e2]) =
+  case s of 
+    "andalso" -> 
+      CS.intersect (evalCE e1) (evalCE e2)
+    "butnot" ->
+      CS.intersect (evalCE e1) (CS.neg $ evalCE e2)
+    "orelse" ->
+      CS.union (evalCE e1) (evalCE e2)
+    _ ->
+      error $ "uninlined function: " ++ s ++ "?"
+evalCE (EVar _ (Name s) []) =
+  case s of 
+    "allChars"         -> CS.universal
+    "noChars"          -> CS.empty 
+    "spaceChars"       -> CS.spaceChars
+    "alphaChars"       -> CS.alphaChars
+    "alphaNumChars"    -> CS.alphaNumChars 
+    "lowerChars"       -> CS.lowerChars
+    "upperChars"       -> CS.upperChars
+    "printChars"       -> CS.printChars
+    "digitChars"       -> CS.digitChars 
+    "octDigitChars"    -> CS.octDigitChars
+    "hexDigitChars"    -> CS.hexDigitChars
+    "letterChars"      -> CS.letterChars
+    "markChars"        -> CS.markChars
+    "numberChars"      -> CS.numberChars 
+    "punctuationChars" -> CS.punctuationChars 
+    "symbolChars"      -> CS.symbolChars 
+    "separatorChars"   -> CS.separatorChars
+    "asciiChars"       -> CS.asciiChars
+    "asciiLowerChars"  -> CS.asciiLowerChars
+    "asciiUpperChars"  -> CS.asciiUpperChars
+    "latin1Chars"      -> CS.latin1Chars
+    _                  -> CS.empty 
