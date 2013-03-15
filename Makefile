@@ -1,6 +1,6 @@
 SRC = $(shell find . -name \*.hs)
 TARGET = FliPpr 
-DISTDIR= FliPpr-0.0.1
+DISTDIR= FliPpr-0.0.2
 
 all : $(TARGET)
 
