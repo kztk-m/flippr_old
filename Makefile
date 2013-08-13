@@ -38,6 +38,8 @@ clean:
 	rm -f *.o 
 	rm -f */*.hi
 	rm -f */*.o
+	rm -f */*/*.hi
+	rm -f */*/*.o
 	rm -f *.prof
 	rm -f $(TARGET)
 	rm -f Lexer.hs

@@ -5,7 +5,7 @@ import Data.Dynamic
 
 import Data.Maybe 
 
-import WadlerPpr 
+import Text.WadlerPpr 
 
 type CodeSpan = ( (Int,Int,Int), -- Starting position, line number, and column number
                   (Int,Int,Int)  -- Ending   position, line number, and column number 
