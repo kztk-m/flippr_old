@@ -3,8 +3,8 @@ This module provides functions that manipulates a set of characters.
 -}
 {-# LANGUAGE DeriveDataTypeable #-}
 
-module CharSet (
-  module CharSet.Base,
+module Data.CharSet (
+  module Data.CharSet.Base,
   spaceChars, alphaChars, alphaNumChars, controlChars, 
   lowerChars, upperChars, printChars, digitChars, 
   hexDigitChars, octDigitChars, markChars, letterChars, 
@@ -12,7 +12,7 @@ module CharSet (
   asciiChars, asciiUpperChars, asciiLowerChars, latin1Chars               
   ) where
 
-import CharSet.Base 
+import Data.CharSet.Base 
 import Data.Char 
 import Language.Haskell.TH
 

@@ -2,7 +2,7 @@ module CodeGen.Haskell where
 
 -- Code Generator for Haskell 
 
-import WadlerPpr 
+import Text.WadlerPpr 
 
 import Data.List  (elemIndex)
 import Data.Maybe 
@@ -14,9 +14,9 @@ import Data.Graph
 import Name 
 import Syntax
 import ParserSyntax 
-import qualified CharSet as CS
+import qualified Data.CharSet as CS
 
-import Composable 
+import Data.Composable 
 import Debug.Trace 
 
 import Inverter

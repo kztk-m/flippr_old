@@ -32,7 +32,7 @@ import Control.Monad.State
 import Data.List (groupBy)
 import Data.Function (on)
 
-import Composable 
+import Data.Composable 
 import Name 
 import Syntax 
 

@@ -13,7 +13,7 @@ module ParserSyntax
     ) where
 
 import Name 
-import CharSet 
+import Data.CharSet 
 
 type ParseProg = [ ParseDecl ]
 data ParseDecl = ParseDecl Name ParseExp 

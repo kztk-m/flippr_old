@@ -22,11 +22,11 @@ import Debug.Trace
 import Data.Typeable 
 import Control.Applicative hiding (many, empty)
 
-import CharSet (CharSet) 
-import qualified CharSet as CS
+import Data.CharSet (CharSet) 
+import qualified Data.CharSet as CS
 import qualified ParserSyntax as PS
 
-import TDParser
+import Text.TDParser
 import Name 
 
 -- | Datatype for regular expressions. 

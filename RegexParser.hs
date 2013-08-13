@@ -4,9 +4,9 @@ import Control.Applicative hiding (many,some)
 import Data.Char 
 
 import RegularGrammar hiding (many)
-import TDParser 
-import CharSet (CharSet)
-import qualified CharSet as CS
+import Text.TDParser 
+import Data.CharSet (CharSet)
+import qualified Data.CharSet as CS
 import Data.Monoid 
 
 parseRE    = either error id . runParser pRE 

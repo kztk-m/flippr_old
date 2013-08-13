@@ -24,13 +24,13 @@ import Debug.Trace
 import Data.List (nub, intersect, sortBy, (\\)) 
 import Data.Function 
 
-import WadlerPpr 
+import Text.WadlerPpr 
 
 import Typing 
 import Name 
 import Syntax 
 
-import Composable 
+import Data.Composable 
 
 desugar = inline . superCompile . first assignUnique  
     where

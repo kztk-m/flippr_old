@@ -1,7 +1,7 @@
 module Main where 
 
 import Syntax 
-import WadlerPpr 
+import Text.WadlerPpr 
 
 import System.Environment 
 import System.Exit
@@ -17,7 +17,7 @@ import Inverter
 import Typing 
 import Desugar 
 
-import qualified TDParser as P 
+import qualified Text.TDParser as P 
 
 import System.Console.GetOpt 
 

@@ -1,6 +1,6 @@
 {-# LANGUAGE DeriveDataTypeable #-}
 
-module CharSet.Base where 
+module Data.CharSet.Base where 
 
 
 import Data.Typeable

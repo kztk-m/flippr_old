@@ -7,7 +7,7 @@ All the codes are borrowed from his paper.
 
 -- TODO: Should we change it with something from Hackage?
 
-module WadlerPpr
+module Text.WadlerPpr
     (
      Doc, pretty, nil, (<>), nest, text, line, group, 
      (<+>), (</>), (<+/>), foldDoc, parens, brackets, 

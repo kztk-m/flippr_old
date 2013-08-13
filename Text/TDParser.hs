@@ -9,7 +9,7 @@ http://cs.uwindsor.ca/~richard/PUBLICATIONS/Demonstration.hs
 
 
 
-module TDParser where 
+module Text.TDParser where 
 
 import Data.IntMap (IntMap)
 import qualified Data.IntMap as I 
@@ -32,8 +32,8 @@ import Control.DeepSeq
 
 import Debug.Trace 
 
-import CharSet (CharSet)
-import qualified CharSet as CS 
+import Data.CharSet (CharSet)
+import qualified Data.CharSet as CS 
 ----------------------------------------------------
 
 

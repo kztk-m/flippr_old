@@ -16,8 +16,8 @@ import Typing
 
 import qualified Data.Map as M 
 
-import CharSet (CharSet)
-import qualified CharSet as CS 
+import Data.CharSet (CharSet)
+import qualified Data.CharSet as CS 
 
 invert :: Ord a => Prog a -> [(Name,[Type],Type)] -> (Name, ParseProg)
 invert prog_ sign = 

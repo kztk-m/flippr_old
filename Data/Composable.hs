@@ -9,7 +9,7 @@ All the codes in this file are borrowed from the paper.
 This is a minimal implementation for our system. 
 -}
 
-module Composable where 
+module Data.Composable where 
 
 import Control.Monad
 import Control.Monad.Identity 

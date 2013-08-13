@@ -17,8 +17,8 @@ import Data.List ( (\\) )
 
 import Control.Applicative 
 
-import Composable 
-import WadlerPpr 
+import Data.Composable 
+import Text.WadlerPpr 
 
 import Name 
 
