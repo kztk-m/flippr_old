@@ -1,0 +1,229 @@
+Extension of FliPpr to Indentation-Sensitivity
+==============================================
+
+Motivation 
+----------
+
+To enhance the usability of FliPpr, it would be a nice idea to 
+extend FliPpr to handle off-side rules, to parse Haskell, YAML, ....
+
+### Challenges 
+
+* To clarify how to specify indentation structure. 
+
+  Although FliPpr has `nest`ing directives, we have to 
+  clarify the difference between layouting `nest`ing and 
+  "hard"-`nest`ing. Note that, indentation is not only done by 
+  spaces, it can be done by tabs and *comments* as well. 
+
+  NB: The following is valid in Haskell.
+      let   a = 1
+      {- -} b = 1
+      in a + b
+
+* To extend a surface-language based on fusion/partial-evaluation 
+
+  Currently, FliPpr have a surface-language that can be 
+  converted to the core language by using fusion/partial-evaluation. 
+  
+  It is a challenging problem that we can define a
+  fusion/partial-evaluation procedure to obtain a core language also
+  in this case. This is non trivial because that we have to care about
+  *nondeterminism*; as written below, to determine an indentation
+  length can be seen as a "choice" of nondeterministnic computation.
+  It is known that a naive fusion/partial-evaluation could change the 
+  timing of choice and change the computation result. 
+  
+  
+Examples of Off-side Rules
+--------------------------
+
+### Haskell 
+
+There are some points we use indentation to represent nesting structures
+
+~~~~~~~~~~~~~~~~~~~~~~  
+f x = ...
+  where 
+    g x = ...
+       where
+          k x = ...
+    h x = ...
+~~~~~~~~~~~~~~~~~~~~~~  
+
+~~~~~~~~~~~~~~~~~~~~~~  
+  case x of 
+    [] -> 
+       case y of 
+          [] -> ...
+    a:x -> ...
+~~~~~~~~~~~~~~~~~~~~~~  
+
+In addition to spaces and tags, we also can use comments in Haskell. 
+
+~~~~~~~~~~~~~~~~~~~~~~  
+  case x of 
+    [] -> 
+       case y of 
+{- ab -}  [] -> ...
+    a:x -> ...
+~~~~~~~~~~~~~~~~~~~~~~  
+
+The ammounts of indentation are not fixed in Haskell. The following
+has the same meaning as above. Only the important thing is the
+relative position.
+
+~~~~~~~~~~~~~~~~~~~~~~  
+  case x of 
+   [] -> 
+     case y of 
+         [] -> ...
+   a:x -> ...
+~~~~~~~~~~~~~~~~~~~~~~  
+ 
+It is worth noting that, before Haskell 2010, there is an unintended
+behavior of "indentation" for "if" statements. The following is only
+valid after Haskell 2010; a syntax error is caused in Haskell 98.
+
+~~~~~~~~~~~~~~~~~~~~~~  
+do if x then 
+      ...
+   else 
+      ...
+~~~~~~~~~~~~~~~~~~~~~~  
+
+Haskell can allow users to write "non-indenting mode" by using "{",
+";", and "}". The following is also valid Haskell program.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~  
+h x = g x
+    where
+      g x = case x of { [] -> 0;
+  a:x -> 1 + h x }
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~  
+
+Such an expression "reset"s the ammounts of indents.  See the
+following to find that the "case" expression starts more leftmost
+position than "g".
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~  
+h x = g x
+    where
+      g x = case x of { [] -> 0;
+ a:x -> 
+  case x of 
+   [] -> 1 
+   b:y -> 1 + g x  }
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~  
+ 
+### Python 
+
+(I think that the indentation handling in Python is not so much
+ different from that of Haskell.)
+
+### YAML
+
+Indentations are handled more sensitively in YAML; the indentation not
+only determines structure but also determines which spaces are just
+for layouting and which spaces are for data.
+
+Note that, in YAML indentation must be done only by spaces, but tabs
+as well as spaces can be used as token separator [YAML].
+Example 6.1 in [YAML] is illustrative. 
+
+
+[YAML]: http://www.yaml.org/spec/1.2/spec.html
+
+...
+
+
+(As far as I understand, YAML requires some elements must not occurs
+lefter than its parents even in "[")
+
+
+Existing Approaches
+-------------------
+
+There have been several approaches proposed for the purpose. 
+
+### Parametrized BNF [BM06]
+
+The idea is to use some context-sensitivity. They use a special
+nonterminal t^n that generates n+1-many "t"s and allow only them to
+appear in the context-sensitive position of production.
+
+However, the use of such a nonterminal, as far as judged from the
+examples used in the paper, follows parameters in macro grammars. 
+
+[BM06]: Brunauer and M«ählbacher: Indentation Sensitive Languages. 
+        Unpublished Manuscripts, 
+        http://citeseerx.ist.psu.edu/viewdoc/download?doi=10.1.1.136.2933&rep=rep1&type=pdf
+
+
+### Macro Grammars
+
+Macro grammars, roughly speaking, are extension of context-free
+grammars in which an non-terminal can take (multiple) string
+parameters.
+
+The following example generates www: 
+
+     S    -> A ""
+     A(y) -> A ("a" y) | A ("b" y) | y y y 
+
+If we can pass the indentation space, it can handle some indentation
+sensitivity.
+
+     Exp(y) -> y "if" BExp("  " y) "then" BExp ("  " y) "else" BExp("  " y)
+     Exp(y) -> y "if" BExp("  " y) "then" BExp ("  " y) 
+     BExp(y) -> Exp(y) | Exp(y); BExp(y) 
+
+However, there is a problem to use macro grammars. 
+
+#### Difference between IO and OI
+
+It is known that macro grammars have different production results
+depending on its production strategy, IO (inside-outside) and OI
+(outside-inside).
+
+For example, the language of the following grammar is {"aa", "bb"} in
+IO but {"aa","ab","ba","bb"} in OI.
+  
+    S -> A(B)
+    B -> "a" "b" 
+    A(y) -> y y 
+
+Roughly speaking, in IO, parameters like "y" can only bind strings
+instead of sets of strings.
+
+It is known that IO macro grammar and OI macro grammar define the
+different sets of languages; their expressive powers are incomparable.
+
+IO production is useful when we allow arbitrary amounts of
+indentation.
+
+    Exp(y) -> y "if" BExp(SP y) "then" BExp (SP y) 
+    SP     -> " " SP | " " 
+
+This mechanism is not easy to achieve when we use OI. 
+
+OI production is useful when we allow tags in addition to spaces. 
+
+    Exp(y) -> y "if" BExp(SP y) "then" BExp (SP y) 
+    SP     -> "    " | "\t" 
+
+However, this mechanism is not easy to achieve when we use IO.
+
+Thus, both IO and OI are insufficient for indentation handling when we
+care relative indentation and allow tags as well as spaces as in
+Haskell.
+
+Note that, if we use all parameters linearly, then IO and OI make no
+difference.
+    
+### IS-CFG 
+
+In Indentation-Sensitive CFG proposed Adams, we can annotate each
+nonterminal with relations between its indentation and that of the LHS
+nonterminal.
+
