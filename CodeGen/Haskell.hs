@@ -45,8 +45,8 @@ codeGen imps ppr parser =
 pprStub = unlines      
       [ "import Data.Char",
         "",
-        "import WadlerPpr hiding (parens, brackets, nil)", 
-        "import qualified WadlerPpr as W",
+        "import Text.WadlerPpr hiding (parens, brackets, nil)", 
+        "import qualified Text.WadlerPpr as W",
         "import Util (charOf, (@@), (<+), bij, andalso, orelse, butnot, is, anyChar, none)",
         "import qualified Util as U"]
       
@@ -55,9 +55,9 @@ parseStub = pprStub ++ unlines
         "import Data.Dynamic",
         "import Data.Maybe (fromJust)", 
         "",
-        "import TDParser hiding (text, charOf, parsedString)", 
-        "import qualified TDParser as T (text, charOf, parsedString)", 
-        "import qualified CharSet as CS"
+        "import Text.TDParser hiding (text, charOf, parsedString)", 
+        "import qualified Text.TDParser as T (text, charOf, parsedString)", 
+        "import qualified Data.CharSet as CS"
       ]
                    
       
