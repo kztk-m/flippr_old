@@ -1,0 +1,44 @@
+-- A simple functional language with functions and constructors
+
+ppr x = pprDecls x;
+
+pprDecls [] = nil;
+pprDecls (x : []) = pprDecl x <> (nil <> text ";" <+ nil);
+pprDecls (x : xs) = pprDecl x <> nil <> text ";" <> pprDecls xs;
+
+pprDecl (Decl v e) = var v <> nil <> text "=" <> nil <> pprExp e;
+
+pprExp e = go 0 e;
+
+go i e = manyParens (go_ i e);
+
+go_ i (ELet v ev e) =
+  text "let" <> space <>
+    var v <> nil <>
+    text "=" <> nil <>
+    go 0 ev <> space <>
+    text "in" <> space <>
+    go 0 e;
+go_ i (EFun v e) =
+  text "fun" <> space <>
+    var v <> nil <>
+    text "->" <> nil <>
+    go 0 e;
+go_ i (EApp e1 e2) = parensIf (i >= 9) $
+  go 8 e1 <> space <> go 9 e2;
+go_ i (ECon c []) = con c;
+go_ i (ECon c es) = con c <> nil <> parens (eList es);
+go_ i (EVar v) = var v;
+
+eList (e : []) = go 0 e;
+eList (e : es) = go 0 e <> nil <> text "," <> nil <> eList es;
+
+var v = text (v @@ re "[a-z_][_a-zA-Z0-9']*");
+con c = text (c @@ re "[A-Z][_a-zA-Z0-9']*");
+
+parensIf b d = if b then parens d else d ;
+manyParens d = d <+ parens (manyParens d);
+parens d = text "(" <> nest 1 (nil <> d <> nil) <> text ")";
+
+space = (text " " <+ charOf (spaceChars `butnot` char ' ')) <> nil;
+nil = text "" <+ (charOf spaceChars <> nil);
