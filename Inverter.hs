@@ -1,3 +1,5 @@
+{-# LANGUAGE FlexibleContexts #-}
+
 {-|
 This module implements program inversion used in FliPpr. 
 -}
