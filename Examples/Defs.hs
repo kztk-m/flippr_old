@@ -32,11 +32,30 @@ data Ex a = ExVar a String
                      
 type Prog = [Rule]                     
 data Rule = Rule String [Pat] Exp deriving (Show,Typeable,Eq)
-data Exp  = ECon String [Exp] | EOp Op Exp Exp | EVar String [Exp]  deriving (Show,Typeable,Eq)
-data Pat  = PVar String | PCon String [Pat] deriving (Show,Typeable,Eq)
-data Op   = OCat | OAlt  deriving (Show,Typeable,Eq)
+data Exp
+  = EChar String
+  | ECon Con [Exp]
+  | EInt String
+  | EOp Op Exp Exp
+  | EReify Exp Exp
+  | EString String
+  | EVar String [Exp]
+  deriving (Show, Typeable, Eq)
 
-prog = [ Rule "snoc" [PCon "Nil" [], PVar "b"] 
-               (ECon "Cons" [EVar "b" [], ECon "Nil" []]),
-         Rule "snoc" [PCon "Cons" [PVar "a", PVar "x"], PVar "b"] 
-               (ECon "Cons" [EVar "b" [], EVar "snoc" [EVar "x" [], EVar "a" []]])] 
+data Con
+  = ConString String
+  | ConNil
+  | ConCons
+  deriving (Show, Typeable, Eq)
+
+data Pat
+  = PVar String
+  | PCon Con [Pat]
+  deriving (Show, Typeable, Eq)
+
+data Op   = OCat | OAlt | OLeq | OGeq  deriving (Show,Typeable,Eq)
+
+prog = [ Rule "snoc" [PCon ConNil [], PVar "b"]
+               (ECon ConCons [EVar "b" [], ECon ConNil []]),
+         Rule "snoc" [PCon ConCons [PVar "a", PVar "x"], PVar "b"]
+               (ECon ConCons [EVar "b" [], EVar "snoc" [EVar "x" [], EVar "a" []]])]
