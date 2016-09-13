@@ -14,9 +14,11 @@ module ParserSyntax
 
 import Name 
 import Data.CharSet 
+import Data.Map (Map)
 
 type ParseProg = [ ParseDecl ]
 data ParseDecl = ParseDecl Name ParseExp 
+  deriving Show
 
 -- | AST for parser, suitable for |Applicative| parsers.
 data ParseExp = ParseFmap   FExp     [ParseExp] -- f <$> e1 <*> e2 <*> .. <*> en 
@@ -27,6 +29,7 @@ data ParseExp = ParseFmap   FExp     [ParseExp] -- f <$> e1 <*> e2 <*> .. <*> en
               | ParsedString ParseExp           -- retriving a parsed string 
               | ParseEmpty                      -- empty (always fail)
               | ParseNTerm  Name                
+  deriving Show
 
 -- | Semantic actions. 
 data FExp = FIgnore         -- \_ -> emptyEnv 
@@ -34,10 +37,11 @@ data FExp = FIgnore         -- \_ -> emptyEnv
           | FAssignS Name   -- FAssignS x  = \s  -> [(x,s)]
           | FAssignF [Name] -- FAssignF ns = \vs -> zip ns vs
           | FReconst [PPat] -- \env -> ps [ env ] 
-          | FBij     Name   -- bijection application 
+          | FBij (Map Name [Name])   -- bijection application
           | SEmpty  -- \_ -> []
           | SAppend -- (++)
           | SSingle -- :[]
+  deriving Show
 
 -- | Patterns used for construction of data.
 data PPat = PPVar Name
