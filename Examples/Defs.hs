@@ -20,8 +20,18 @@ data E = Int Int
        | Sub E E 
        | Zero deriving (Show, Typeable, Eq) 
 
-i2a :: Bij Int String 
-i2a = Bij (show :: Int -> String) (read :: String -> Int)
+showRead :: (Read a, Show a) => Bij a String
+showRead = Bij show read
+
+constr :: Bij String Con
+constr = Bij strToCon conToStr
+  where
+    strToCon "(:)" = ConCons
+    strToCon "[]" = ConNil
+    strToCon c = ConString c
+    conToStr ConCons = "(:)"
+    conToStr ConNil = "[]"
+    conToStr (ConString c) = c
 
 data Ex a = ExVar a String 
           | ExInt a Int 
@@ -33,9 +43,9 @@ data Ex a = ExVar a String
 type Prog = [Rule]                     
 data Rule = Rule String [Pat] Exp deriving (Show,Typeable,Eq)
 data Exp
-  = EChar String
-  | ECon Con [Exp]
-  | EInt String
+  = EChar Char
+  | ECon String [Exp]
+  | EInt Int
   | EOp Op Exp Exp
   | EReify Exp Exp
   | EString String
@@ -50,12 +60,12 @@ data Con
 
 data Pat
   = PVar String
-  | PCon Con [Pat]
+  | PCon String [Pat]
   deriving (Show, Typeable, Eq)
 
 data Op   = OCat | OAlt | OLeq | OGeq  deriving (Show,Typeable,Eq)
 
-prog = [ Rule "snoc" [PCon ConNil [], PVar "b"]
-               (ECon ConCons [EVar "b" [], ECon ConNil []]),
-         Rule "snoc" [PCon ConCons [PVar "a", PVar "x"], PVar "b"]
-               (ECon ConCons [EVar "b" [], EVar "snoc" [EVar "x" [], EVar "a" []]])]
+prog = [ Rule "snoc" [PCon "[]" [], PVar "b"]
+               (ECon "(:)" [EVar "b" [], ECon "[]" []]),
+         Rule "snoc" [PCon "(:)" [PVar "a", PVar "x"], PVar "b"]
+               (ECon "(:)" [EVar "b" [], EVar "snoc" [EVar "x" [], EVar "a" []]])]
