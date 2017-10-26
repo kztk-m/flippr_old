@@ -1,8 +1,10 @@
+{-# LANGUAGE FlexibleContexts #-}
+
 {-|
 This module implements program inversion used in FliPpr. 
 -}
 module Inverter (invert,evalCE) where
-      
+
 import Data.List hiding (intersect, union, (\\))
 import Syntax
 import Name 
