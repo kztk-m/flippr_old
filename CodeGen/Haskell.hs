@@ -8,6 +8,7 @@ import Data.List  (elemIndex)
 import Data.Maybe 
 
 import qualified Data.Set as S 
+import qualified Data.Map as M
 
 import Data.Graph 
 
@@ -47,8 +48,8 @@ pprStub :: String
 pprStub = unlines      
       [ "import Data.Char",
         "",
-        "import WadlerPpr hiding (parens, brackets, nil)", 
-        "import qualified WadlerPpr as W",
+        "import Text.WadlerPpr hiding (parens, brackets, nil)", 
+        "import qualified Text.WadlerPpr as W",
         "import Util (charOf, (@@), (<+), bij, andalso, orelse, butnot, is, anyChar, none)",
         "import qualified Util as U"]
 
@@ -58,9 +59,9 @@ parseStub = pprStub ++ unlines
         "import Data.Dynamic",
         "import Data.Maybe (fromJust)", 
         "",
-        "import TDParser hiding (text, charOf, parsedString)", 
-        "import qualified TDParser as T (text, charOf, parsedString)", 
-        "import qualified CharSet as CS"
+        "import Text.TDParser hiding (text, charOf, parsedString)", 
+        "import qualified Text.TDParser as T (text, charOf, parsedString)", 
+        "import qualified Data.CharSet as CS"
       ]
                    
       
@@ -236,6 +237,7 @@ codeGenParseBase (mainFunc, prog) =
 
       tupleName ns = tuple $ map pprName ns 
 
+      pprName :: Name -> Doc
       pprName = text . show 
 
       snub = S.toList . S.fromList 
@@ -268,15 +270,21 @@ codeGenParseBase (mainFunc, prog) =
       pprF (FAssignF _) [ParseNTerm f] = encName f 
       pprF (FAssignF _) [p] = parens $ pprP p 
 
-      pprF (FBij f) [p] = group $ parens $ 
+      pprF (FBij bs) [p] = group $ parens $
           let fvs = freeVars p 
           in case fvs of 
-               [_] -> 
-                   text "U.inv" <+> pprName f <+> text "<$>" <> nest 2 (line <> pprP1 p)
-               _ -> 
-                   group (parens (text "\\" <> tupleName fvs <+> text "->" <+>
-                          tuple (map (\x -> text "U.inv" <+> pprName f <+> pprName x) fvs)) <+> text "<$>")
+               [v] ->
+                 case M.lookup v bs of
+                   Nothing -> pprP p
+                   Just b -> pprBij b <+> text "<$>" <> nest 2 (line <> pprP1 p)
+               _ ->
+                   parens (text "\\" <> tupleName fvs <+> text "->" <+>
+                          tuple (map inv fvs)) <+> text "<$>"
                    <> nest 2 (line <> pprP1 p)
+          where inv x = case M.lookup x bs of
+                  Nothing -> pprName x
+                  Just b -> pprBij b <+> pprName x
+
       pprF (FReconst ps) [p]
           | any doesContainPH ps =
               parens (text "\\" <> sp <+> tupleName (freeVars p) <+> ep <+> text "->"
@@ -289,6 +297,11 @@ codeGenParseBase (mainFunc, prog) =
                       <+> align (tuple (map pprReconst ps))) <+> text "<$>"
               <> nest 2 (line <> pprP1 p)
       pprF _ _ = undefined 
+
+      pprBij [] = error "Non-empty list expected"
+      pprBij bs = parens .
+        foldr1 (\b bs -> b <+> text "." <+> bs) .
+        fmap ((text "U.inv" <+>) . pprName) $ bs
 
       sp = text "__startPos"
       ep = text "__endPos" 

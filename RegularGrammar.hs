@@ -447,7 +447,8 @@ toCFG am =
     do { A init finals transitions <- 
              renumber $ eliminateDead $ determinize $ eliminateEps am
        ; let exps  = map (conv finals) 
-                      $ M.toList $ M.fromListWith (++) [ (i,[(c,j)]) | (i, Lab c j) <- transitions]
+                      $ M.toList $ M.fromListWith (++)
+                      $ [ (i, []) | i <- finals ] ++ [ (i,[(c,j)]) | (i, Lab c j) <- transitions ]
 --       ; let fexps = map (\i -> PS.ParseDecl (toName i) $ PS.ParseFmap PS.SEmpty [PS.ParseEmpty]) finals 
        ; return (toName init, exps) }
     where

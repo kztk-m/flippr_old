@@ -43,6 +43,9 @@ invert prog_ sign =
       p2p (PCon _ c ps) = PPCon c (map p2p ps)
       p2p (PWild _)     = PPPlaceHolder 
 
+      mkBij nbs | all (null . snd) nbs = id
+                | otherwise = ParseFmap (FBij $ M.fromList [ nb | nb@(_, _:_) <- nbs ]) . pure
+
       inv f = 
           do { es <- mapM (\(ps,e,ty) ->
                                case ty of 
@@ -56,8 +59,11 @@ invert prog_ sign =
              ; return $ ParseDecl f $ alts es}
 
       invE (EVar _ f arg) = 
-          let ns = [ n | EVar _ n [] <- arg ] 
-          in return $ ParseFmap (FAssignF ns) [ParseNTerm f]
+          let nbs = fmap (bijName []) arg
+              ns = fmap fst nbs
+              bijName bijs (EVar _ n []) = (n, bijs)
+              bijName bijs (EBij _ n e) = bijName (n : bijs) e
+          in return . mkBij nbs $ ParseFmap (FAssignF ns) [ParseNTerm f]
 
       invE (ESeq _ e1 e2) = 
           do { e1' <- invE e1
@@ -67,10 +73,11 @@ invert prog_ sign =
       invE (EText _ (EString _ s))   
           = return $ ParseFmap FIgnore [ParseText s]
 
-      invE (EReify _ e1 e2) = f e2 
-          where f (EVar _ n []) = do { e1' <- invRE e1; return $ ParseFmap (FAssignS n) [e1']}
-                f (EBij _ n  e) = do { e' <- f e; return $ ParseFmap (FBij n) [e'] }
-                f _ = error "Cannot happen?"
+      invE (EReify _ e1 e2) = f [] e2
+          where f bijs (EVar _ n []) =
+                  (\e1' -> mkBij [(n, bijs)] $ ParseFmap (FAssignS n) [e1']) <$> invRE e1
+                f bijs (EBij _ n  e) = f (n : bijs) e
+                f _    _             = error "invE: Cannot happen?"
 
       invE (EAltL _ e1 e2)       = liftM2 ParseAlt (invE e1) (invE e2)
 

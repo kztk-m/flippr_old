@@ -97,7 +97,7 @@ pSeq = memoize 2 f
 pAtom :: Parser m Int Reg         
 pAtom = memoize 3 f         
   where 
-    f = ReCharSet <$ text "[^" <*> pClass <* text "]"
+    f = ReCharSet . CS.neg <$ text "[^" <*> pClass <* text "]"
         <|> ReCharSet <$ text "[" <*> pClass <* text "]"
         <|> ReRep <$> pAtom <* text "*"
         <|> (\r -> r <> ReRep r) <$> pAtom <* text "+"
