@@ -8,16 +8,12 @@ module Syntax where
 
 
 import qualified Data.Set as S 
-import Data.Typeable 
-
-import Data.Traversable 
-import Data.Foldable hiding ( concatMap ) 
 
 import Data.List ( (\\) )
 
-import Control.Applicative 
-
 import Data.Composable 
+import Data.Monoid
+
 import Text.WadlerPpr 
 
 import Name 
@@ -30,13 +26,13 @@ data SourceRange
       deriving (Eq,Ord)
 
 instance Show SourceRange where
-  show (SourceRange (off1,l1,c1) (off2,l2,c2)) 
-        | l1 == l2 =
+  show (SourceRange (_off1,l1,c1) (_off2,l2,c2)) 
+        | l1 == l2  =
             "Line: " ++ show l1 ++ " (" ++ show c1 ++ "--" ++ show c2 ++ ")"
-        | l1 /= l2 =
+        | otherwise =
             "Lines: " ++ show l1 ++ "(" ++ show c1 ++ ") -- " ++ show l2 ++ "(" ++ show c2 ++ ")"
                           
-
+mergeRange :: SourceRange -> SourceRange -> SourceRange 
 mergeRange (SourceRange s1 _) (SourceRange _ e2) = SourceRange s1 e2  
     
 
@@ -71,10 +67,12 @@ data Exp a
     --- Wadlers's Pritty-Printing Combinators 
     | ESeq   a (Exp a) (Exp a)    -- ^ Wadler's <>
     | ELine  a                    -- ^ Wadler's line
+    | ELineBreak a                -- ^ Leijen's linebreak
+    | EAlign a (Exp a)            -- ^ Leijen's align 
     | EGroup a (Exp a)            -- ^ Wadler's group 
     | ENest  a (Exp a) (Exp a)    -- ^ Wadler's nest 
                                   -- The first Exp must be a literal for simplicity
-    | EText  a (Exp a)            -- ^ Wadler's text 
+    | EText  a (Exp a)            -- ^ Wadler's text
     --- Our Extension 
     | EAltL  a (Exp a) (Exp a)    -- ^ Left-biased choice
     | EReify a (Exp a) (Exp a)    -- ^ Assert that the 2nd expression is in the set represented by the 1st expression. 
@@ -93,17 +91,19 @@ instance Composable (Exp a) where
     compos f (ECon a n es)    = ECon a n <$> traverse f es 
     compos f (EIf a e1 e2 e3) = EIf a <$> f e1 <*> f e2 <*> f e3 
     compos f (ESeq a e1 e2)   = ESeq a <$> f e1 <*> f e2
-    compos f (ELine a)        = pure $ ELine a 
-    compos f (EGroup a e1)    = EGroup a <$> f e1 
+    compos _ (ELine a)        = pure $ ELine a
+    compos _ (ELineBreak a)   = pure $ ELineBreak a    
+    compos f (EGroup a e1)    = EGroup a <$> f e1
+    compos f (EAlign a e1)    = EAlign a <$> f e1 
     compos f (ENest a e1 e2)  = ENest a <$> f e1 <*> f e2 
     compos f (EText a e)      = EText a <$> f e 
     compos f (EAltL a e1 e2)  = EAltL a <$> f e1 <*> f e2 
     compos f (EReify a e1 e2) = EReify a <$> f e1 <*> f e2 
     compos f (ECharOf a e)    = ECharOf a <$> f e
     compos f (EBij a n e)     = EBij a n <$> f e
-    compos f (EInt a i)       = pure $ EInt a i 
-    compos f (EString a s)    = pure $ EString a s 
-    compos f (EChar a s)      = pure $ EChar a s 
+    compos _ (EInt a i)       = pure $ EInt a i 
+    compos _ (EString a s)    = pure $ EString a s 
+    compos _ (EChar a s)      = pure $ EChar a s 
 ---    compos f (EIs a e)        = EIs a <$> f e 
     --- compos f (ERE a s)        = pure $ ERE a s
 
@@ -114,7 +114,9 @@ instance ExtraInfo Exp where
     info (EIf  a _ _ _) = a 
     info (ESeq a _ _)   = a
     info (ELine a)      = a
+    info (ELineBreak a) = a 
     info (EGroup a _)   = a 
+    info (EAlign a _)   = a 
     info (ENest a _ _)  = a
     info (EText a _)    = a
     info (EAltL a _ _)  = a
@@ -130,7 +132,7 @@ instance ExtraInfo Exp where
 funcs :: Prog a -> [Name]
 funcs decls = S.toList $ S.fromList $ concatMap funcsD decls
     where 
-      funcsD d@(Decl _ f ps e) = f:freeVarsRHS d
+      funcsD d@(Decl _ f _ _) = f:freeVarsRHS d
 
 -- | Free variables in a pattern 
 freeVarsP :: Pat a -> [Name]
@@ -140,7 +142,7 @@ freeVarsP _             = []
 
 -- | Free variables in a right-hand side. 
 freeVarsRHS :: Decl a -> [Name]
-freeVarsRHS (Decl _ f ps e) = S.toList $ S.fromList $
+freeVarsRHS (Decl _ _ ps e) = S.toList $ S.fromList $
     freeVars e \\ concatMap freeVarsP ps
 
 -- | Free variables in an expression.
@@ -158,37 +160,53 @@ forgetLayout prog = map forgetD prog
 
       forgetE :: Exp a -> Exp a 
       forgetE (ELine a)      = EVar a (Name "__line__") []
-      forgetE (EGroup _ e)   = forgetE e 
+      forgetE (ELineBreak a) = EVar a (Name "__linebreak__") []
+      forgetE (EGroup _ e)   = forgetE e
+      forgetE (EAlign _ e)   = forgetE e 
       forgetE (ENest _ _ e)  = forgetE e 
       forgetE e              = composOp forgetE e 
 
 
----
-pprProg ds = foldDoc (\x y -> x <> text "\n\n" <> y) (map pprD ds) 
-pprD (Decl _ f ps e) = 
-    group (text (show f) <+> foldDoc (<+>) (map pprPat ps) <+> text "=") <>
-          nest 4 (line <> pprExp 0 e)
+instance Pretty (Decl i) where  
+  ppr (Decl _ f ps e) = group $
+    hsep ([ppr f] ++ map ppr ps ++ [text "=", align (pprExp 0 e)])
 
+  pprList ds = vcat (map ppr ds) 
+
+precAlt :: Precedence
 precAlt = 5
+
+precSeq :: Precedence
 precSeq = 6 
-precAnn = 8 
+
+precAnn :: Precedence
+precAnn = 8
+
+precApp :: Precedence 
 precApp = 9      
 
-pprPat (PVar _ x) = text (show x)
-pprPat (PWild _)  = text "_"
-pprPat (PCon _ (Name "Cons") [x,y]) = parens (pprPat x <> text ":" <> pprPat y)
-pprPat (PCon _ (Name "Nil")  [])    = text "[]"
-pprPat (PCon _ c ps)         = parens (text (show c) <+> 
-                                                foldDoc (<+>) (map pprPat ps))
+instance Pretty (Pat i) where 
+  ppr (PVar _ x) = text (show x)
+  ppr (PWild _)  = text "_"
+  ppr (PCon _ (Name "Cons") [x,y]) = parens (ppr x <> text ":" <> ppr y)
+  ppr (PCon _ (Name "Nil")  [])    = text "[]"
+  ppr (PCon _ c ps)                = parens (ppr c <+> hsep (map ppr ps))
 
+parensWhen :: Bool -> Doc -> Doc 
 parensWhen b d = if b then parens d else d 
-                 
-asBin j i op [x1,x2] b = 
-    let l = if b < 0 then -1 else 0 
-        r = if b > 0 then -1 else 0 
-    in parensWhen (i >= j) $ pprExp (j+1) x1 <+> text op <+> pprExp (j+1) x2 
 
-pprExp i (EVar _ f [])   = text (show f) 
+asBin :: Precedence -> Precedence -> String -> [Exp i] -> Int -> Doc 
+asBin j i op [x1,x2] b = 
+    let l = if b < 0 then -1 else 0 :: Precedence
+        r = if b > 0 then -1 else 0 :: Precedence
+    in parensWhen (i >= j) $ pprExp (j+l) x1 <+> text op <+> pprExp (j+r) x2 
+asBin _ _ _ _ _ = error "Not a binary operator."
+
+instance Pretty (Exp i) where
+  pprPrec = pprExp 
+
+pprExp :: Precedence -> Exp i -> Doc 
+pprExp _ (EVar _ f [])   = text (show f) 
 
 pprExp i (EVar _ (Name f) xs)   = 
           case f of 
@@ -205,38 +223,30 @@ pprExp i (EVar _ (Name f) xs)   =
             "intersect" -> h "intersect" xs 
             "\\\\" -> asBin precAlt i "\\\\" xs (-1) 
             _ ->
-                group $ parensWhen (i >= precApp) $ text f <+> foldDoc (<+>) (map (pprExp precApp) xs)
+                group $ parensWhen (i >= precApp) $ text f <+> hsep (map (pprExp precApp) xs)
     where
       h s [e1,e2] = 
           parensWhen (i >= precAlt) $ 
                                pprExp (precAlt-1) e1 <+> text ("`"++s++"`") 
                                <+> pprExp precAlt e2
--- pprExp i (EVar _ f xs)   = group $ parensWhen (i >= precApp) $ text (show f) <+> foldDoc (<+>) (map (pprExp precApp) xs)
-pprExp i (ECon _ c [])   = text (show c) 
-pprExp i (ECon _ c xs)   = group $ parensWhen (i >= precApp) $ text (show c) <+> foldDoc (<+>) (map (pprExp precApp) xs)
-pprExp i (EIf _ e1 e2 e3)= group $ text "if" <+> pprExp 0 e1 <+> text "then" 
-                                        <> nest 4 (line <> pprExp 1 e2)
-                                        <> line <> text "else" 
-                                        <> nest 4 (line <> pprExp 0 e3)
--- pprExp i (EPrim _ f [])   = text (show f) 
+      h _ _ = error "Must be a binary operator."
 
--- pprChExp i (EPrim _ f es) = 
---     case f of 
---       Name "andalso" | length es == 2 -> 
---           h "andalso" (es !! 0) (es !! 1)
---       Name "orelse"  | length es == 2 ->
---           h "orelse"  (es !! 0) (es !! 1) 
---       Name "butnot"  | length es == 2 ->
---           h "butnot"  (es !! 0) (es !! 1)
---       _ | length es == 0 ->
---            text (show f)
-
+pprExp _ (ECon _ c [])   = text (show c) 
+pprExp i (ECon _ c xs)   = group $ parensWhen (i >= precApp) $ text (show c) <+> hsep (map (pprExp precApp) xs)
+pprExp i (EIf _ e1 e2 e3) = group $ parensWhen (i >= 1) $
+                            text "if" <+> pprExp 0 e1 <+> text "then" 
+                            <> nest 2 (line <> pprExp 1 e2)
+                            <> line <> text "else" 
+                            <> nest 2 (line <> pprExp 0 e3)
 
 pprExp i (ESeq _ e1 e2)  = group $ parensWhen (i >= precSeq) $ 
                                   pprExp (precSeq-1) e1 </> text "<>" <+> nest 3 (pprExp (precSeq-1) e2)
-pprExp i (ELine _)       = text "line"
+pprExp _ (ELine _)       = text "line"
+pprExp _ (ELineBreak _)  = text "linebreak" 
 pprExp i (EGroup _ e)    = parensWhen (i >= precApp) $ group $ 
                                 text "group" </> nest 2 (pprExp precApp e)
+pprExp i (EAlign _ e)    = parensWhen (i >= precApp) $ group $ 
+                           text "align" <+> align (pprExp precApp e) 
 pprExp i (ENest _ e1 e2) = parensWhen (i >= precApp) $ 
                                  group (text "nest" <+> pprExp precApp e1 </> nest 2 (pprExp precApp e2))
 
@@ -253,10 +263,10 @@ pprExp i (EBij _ n e)     = parensWhen (i >= precApp) $
 
 pprExp i (ECharOf _ n)    = parensWhen (i >= precApp) $ 
                                  text "charOf" <+> pprExp precApp n 
-pprExp i (EChar _ c) = text (show c)
+pprExp _ (EChar _ c) = text (show c)
 
-pprExp i (EInt _ j)       = text (show j)
-pprExp i (EString _ s)    = text (show s)
+pprExp _ (EInt _ j)       = text (show j)
+pprExp _ (EString _ s)    = text (show s)
 
 -- pprExp i (EIs _ c) = parensWhen (i >= precApp) $ 
 --                            text "is" <+> pprExp precApp c

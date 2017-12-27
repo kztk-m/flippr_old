@@ -21,7 +21,7 @@ $alpha = [a-zA-Z]
 tokens :- 
        $white+ ;
        "--".* ;
-       ";"                   { wrap $ \p s -> Semi p } 
+       ";"                   { wrap $ \p _ -> Semi p } 
        "@@"                  { wrap $ Sym } 
        "("                   { wrap $ Sym } 
        ")"                   { wrap $ Sym }
@@ -38,7 +38,7 @@ tokens :-
        @string               { wrap $ \p s -> String p (read s) } 
        @char                 { wrap $ \p s -> Char   p (read s) }
        $digit+               { wrap $ \p s -> Number p (read s) } 
-       "_"                   { wrap $ \p s -> Wild p }   
+       "_"                   { wrap $ \p _ -> Wild p }   
        @ident                { wrap $ Ident  } 
        @cident               { wrap $ CIdent }
 

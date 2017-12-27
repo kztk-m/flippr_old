@@ -17,7 +17,7 @@ import Data.IntSet (IntSet)
 import qualified Data.IntSet as S 
 
 import Data.Dynamic 
-import Data.Typeable 
+-- import Data.Typeable 
 
 import Data.Monoid 
 
@@ -28,9 +28,9 @@ import Control.Applicative
 import Data.Maybe (fromJust) 
 
 import System.IO.Unsafe 
-import Control.DeepSeq 
+-- import Control.DeepSeq 
 
-import Debug.Trace 
+-- import Debug.Trace 
 
 import Data.CharSet (CharSet)
 import qualified Data.CharSet as CS 
@@ -60,14 +60,14 @@ instance Monoid St where
     mappend (Ok)  _         = Ok  
     mappend (Err _ _) (Ok)    = Ok 
     mappend (Err l1 c1) (Err l2 c2) 
-        | l1 == l2 = Err l1 (max c1 c2)
-        | l1 >  l2 = Err l1 c1
-        | l1 <  l2 = Err l2 c2 
+        | l1 >  l2  = Err l1 c1
+        | l1 <  l2  = Err l2 c2 
+        | otherwise = Err l1 (max c1 c2)
 
 type ErrorMsg = String 
 data E m k a = E St [ Tag m k (m a) ]
 
-
+singletonE :: Monad m => InputBuffer m k -> String -> a -> E m k a  
 singletonE ib s r = 
     E Ok [ Tag (position ib) ib s (return r) ]
 
@@ -75,13 +75,16 @@ instance Functor m => Functor (E m k) where
     fmap f (E s ls) = E s [ Tag p ib s (fmap f rs) | Tag p ib s rs <- ls ]
 
 
+emptyE :: (Int, Int) -> E m k a 
 emptyE (l,c) = E (Err l c) []
+
+mergeE :: MonadPlus m => E m k a -> E m k a -> E m k a 
 mergeE (E s1 a) (E s2 b) = E (s1 <> s2) $ sortedMerge a b 
 
--- sortedMerge :: Monoid a => [Tag m k a] -> [Tag m k a] -> [Tag m k a]
+sortedMerge :: MonadPlus m => [Tag m k (m a)] -> [Tag m k (m a)] -> [Tag m k (m a)]
 sortedMerge [] bs = bs
 sortedMerge as [] = as
-sortedMerge as@(ia@(Tag i ii s a):at) bs@(jb@(Tag j jj t b):bt)
+sortedMerge as@(ia@(Tag i ii s a):at) bs@(jb@(Tag j _jj _t b):bt)
  = case i `compare` j of
       LT -> ia : sortedMerge at bs
       EQ -> Tag i ii s (mplus a b) : sortedMerge at bt
@@ -154,40 +157,53 @@ memoize k p = ParseMemo (fromEnum k) p
 charOf :: CharSet -> Parser m k Char 
 charOf = ParseCharOf 
 
+parsedString :: Parser m k a -> Parser m k String 
 parsedString = ParseParsed 
 
 currentPosition :: Parser m k (Int,Int,Int)
 currentPosition = ParsePosition
 
 -------------------------------
+emptyCuts :: IntSet 
 emptyCuts = S.empty 
 
 data Flag = End | Middle  
 
+noSolution :: (Int, Int) -> (IntSet, E m k a) 
 noSolution (l,c) = ( emptyCuts, emptyE (l,c) ) 
 
+parseErrorMsg :: (Int, Int) -> String 
 parseErrorMsg (lc,cc) = "Parse Error at line " ++ show (lc+1) ++ ":" ++ show (cc+1) ++ "." 
 
+parseErr :: InputBuffer m k -> (IntSet, E m k a) 
 parseErr  ib    = parseErr' (lineCount ib, columnCount ib)
+
+parseErr' :: (Int, Int) -> (IntSet, E m k a) 
 parseErr' (l,c) = noSolution (l,c)
 
+errorE :: InputBuffer m k -> E m k a
 errorE  ib    = errorE' (lineCount ib, columnCount ib)
+
+errorE' :: (Int, Int) -> E m k a 
 errorE' (l,c) = emptyE (l,c) 
 
-nextLC (l,c) '\n' = (l+1,0)
+nextLC :: (Int, Int) -> Char -> (Int, Int) 
+nextLC (l,_) '\n' = (l+1,0)
 nextLC (l,c) _    = (l,c+1)
 
+nextLCs :: (Int, Int) -> String -> (Int, Int) 
 nextLCs (l,c) str = foldl (nextLC) (l,c) str
-  
+
+showStatus :: E m k a -> String 
 showStatus (E s _) = show s 
 --------------------------------------------------------------------------
 parse :: Flag -> Parser m k a -> ParseFunc m k a 
 
-parse _ ParseEmpty context ib = return $ parseErr ib 
+parse _ ParseEmpty _context ib = return $ parseErr ib 
 
-parse _ (ParsePure x) context ib = return $ (emptyCuts, singletonE ib "" x) 
+parse _ (ParsePure x) _context ib = return $ (emptyCuts, singletonE ib "" x) 
 
-parse f (ParseCharOf p) context (InputBuffer rest memos pos lc cc rlen) =
+parse f (ParseCharOf p) _context (InputBuffer rest memos pos lc cc rlen) =
     case f of 
       End -> 
           case rest of 
@@ -206,7 +222,7 @@ parse f (ParseCharOf p) context (InputBuffer rest memos pos lc cc rlen) =
             _ -> 
                 return $ parseErr' (lc,cc)
 
-parse f (ParseText s) context (InputBuffer rest memos pos lc cc rlen) =
+parse f (ParseText s) _context (InputBuffer rest memos pos lc cc rlen) =
     case f of 
       End -> 
           if s == rest then 
@@ -246,7 +262,7 @@ parse f (ParseSeq p q) context ib =
                     ; let outCuts | nullP     = newCuts `S.union` cut
                                   | otherwise = cut 
                     ; return ( outCuts, E e [ Tag j jb (s++t) (appE ps qs) | Tag j jb t qs <- qResults ] ) }
-             joinForRest prevResults (Tag nestPos nextIB s ps) =
+             joinForRest prevResults (Tag _ nextIB s ps) =
                  do { (_,E e qResults) <- parse f q [] nextIB 
                     ; return $ E e [ Tag j jb (s++t) (appE ps qs) | Tag j jb t qs <- qResults ]
                                  `mergeE` prevResults }
@@ -295,7 +311,7 @@ parse f (ParseParsed p) context ib =
     where
       h (Tag p ib s _) = Tag p ib s (return s)
 
-parse f (ParsePosition) context ib =
+parse _ (ParsePosition) _context ib =
     return ( emptyCuts, singletonE ib "" (position ib, lineCount ib, columnCount ib) )
 
 
@@ -405,12 +421,13 @@ parse f (ParsePosition) context ib =
 --                              Nothing  -> 0 
 --                              Just cnt -> cnt 
 
-                           
+pruneContext :: IntSet -> [(S.Key, t)] -> [(S.Key, t)]                           
 pruneContext rs _
  | S.null rs = []
 pruneContext rs ctxt
- = [ nc | nc@(n,c) <- ctxt, n `S.member` rs ]
-   
+ = [ nc | nc@(n,_) <- ctxt, n `S.member` rs ]
+
+incContext :: S.Key -> [(S.Key, Int)] -> [(S.Key, Int)]   
 incContext name []                         = [(name,1)]
 incContext name (nc@(n,c):ncs) | n == name = (n,c + 1) : ncs 
                                | otherwise = nc : incContext name ncs
@@ -437,6 +454,7 @@ lookupT key current mTable
                           | (cn,cc) <- current, sn == cn ]
                  | (sn,sc) <- stored ]
 
+runParser :: MonadPlus m => Parser m k a -> [Char] -> m a 
 runParser p string = 
     unsafePerformIO $ 
        do { rs <- mapM (\_ -> newIORef I.empty) (undefined:string)

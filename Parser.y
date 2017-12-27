@@ -22,7 +22,10 @@ import Name
     -- "<>+"    { Sym _ "<>+" }
 
     "group"  { Ident _ "group" }
-    "line"   { Ident _ "line" }
+    "align"  { Ident _ "align" }
+
+    "line"      { Ident _ "line" }
+    "linebreak" { Ident _ "linebreak" }
     "nest"   { Ident _ "nest" }
     "text"   { Ident _ "text" } 
 
@@ -118,6 +121,7 @@ Exp : ident ZAtoms "$" Exp            { EVar (mTE $1 $4) (Name (str $1)) ($2++[$
     | "text" "$"   Exp                { EText (mTE $1 $3) $3 }
     | "text" "$"   App "@@" App   { EReify (m $1 $5) $5 $3 }
     | "group" "$"  Exp                { EGroup (mTE $1 $3) $3 }
+    | "align" "$"  Exp                { EAlign (mTE $1 $3) $3 }
     | "if" Exp "then" Exp "else" Exp  { EIf (mTE $1 $6) $2 $4 $6 }
     | "bij" ident "$" Exp             { EBij (mTE $1 $4) (Name (str $2)) $4 }
     | BinTop                          { $1 }
@@ -150,13 +154,15 @@ App : ident  Atoms       { EVar (mTE $1 (last $2)) (Name (str $1)) $2 }
     | "text" Atom        { EText (mTE $1 $2) $2 } 
     | "text" "(" App "@@" App ")" { EReify (m $1 $6) $5 $3}
     | "group" Atom       { EGroup (mTE $1 $2) $2 } 
+    | "align" Atom       { EAlign (mTE $1 $2) $2 } 
     | "charOf" Atom      { ECharOf (m $1 $2) $2 }
     | "bij" ident Atom   { EBij (mTE $1 $3) (Name (str $2)) $3 }
     | Atom               { $1 }
 
 Atom : ident       { EVar (mTT $1 $1) (Name $ str $1) [] }
      | cident      { ECon (mTT $1 $1) (Name $ str $1) [] }
-     |  "line"     { ELine (mTT $1 $1) }
+     | "line"      { ELine (mTT $1 $1) }
+     | "linebreak" { ELineBreak (mTT $1 $1) }
      | char        { EChar (info $1) (char $1) }
      | "(" CExps ")" { case $2 of { [] -> ECon (mTT $1 $3) (Name "()") []
                                   ; [x] -> x

@@ -44,7 +44,7 @@ invert prog_ sign =
       p2p (PWild _)     = PPPlaceHolder 
 
       inv f = 
-          do { es <- mapM (\(g,ps,e,ty) ->
+          do { es <- mapM (\(ps,e,ty) ->
                                case ty of 
                                  ([],TyReg) -> 
                                      do { e' <- invRE e
@@ -52,7 +52,7 @@ invert prog_ sign =
                                  _ -> 
                                      do { e' <- invE e
                                         ; return $ ParseFmap (FReconst $ map p2p ps) [e']})
-                       [ (g,ps,e,signOf g) | Decl _ g ps e <- prog, f == g ]
+                       [ (ps,e,signOf g) | Decl _ g ps e <- prog, f == g ]
              ; return $ ParseDecl f $ alts es}
 
       invE (EVar _ f arg) = 
@@ -70,6 +70,7 @@ invert prog_ sign =
       invE (EReify _ e1 e2) = f e2 
           where f (EVar _ n []) = do { e1' <- invRE e1; return $ ParseFmap (FAssignS n) [e1']}
                 f (EBij _ n  e) = do { e' <- f e; return $ ParseFmap (FBij n) [e'] }
+                f _ = error "Cannot happen?"
 
       invE (EAltL _ e1 e2)       = liftM2 ParseAlt (invE e1) (invE e2)
 
@@ -102,8 +103,9 @@ invert prog_ sign =
             go (EVar _ (Name "\\\\")      [e1,e2]) = go e1 \\ go e2 
             go (EVar _ (Name "many")      [e])     = many (go e) 
             go (EVar _ f []) =
-                let e = head $ [ e | Decl _ g ps e <- prog, f == g ]
-                in  go e -- FIXME: not good 
+                let e = head $ [ e | Decl _ g _ e <- prog, f == g ]
+                in  go e -- FIXME: not good
+            go _ = undefined 
           
 
       -- invChE (CEIs _ c)   = PChIs c 
@@ -112,6 +114,7 @@ invert prog_ sign =
       -- invChE (CEWithout _ e1 e2) = PChWithout (invChE e1) (invChE e2)
 
 
+evalCE :: Exp t -> CharSet 
 evalCE (EVar _ (Name "chars") [EString _ s])        = parseClass s  
 evalCE (EVar _ (Name "char")  [EChar _ c])          = CS.singleton c 
 evalCE (EVar _ (Name "range") [EChar _ s, EChar _ e]) = CS.charSetRange s e 
@@ -150,3 +153,4 @@ evalCE (EVar _ (Name s) []) =
     "asciiUpperChars"  -> CS.asciiUpperChars
     "latin1Chars"      -> CS.latin1Chars
     _                  -> CS.empty 
+evalCE _ = error "evalCE: unknown expression." 

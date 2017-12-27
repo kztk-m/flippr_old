@@ -10,7 +10,7 @@ to the core language in FliPpr.
 module Desugar (desugar) where 
 
 import Data.Graph 
-import Data.Unique 
+-- import Data.Unique 
 
 import Control.Monad.State 
 import Data.Maybe (fromJust) 
@@ -20,10 +20,11 @@ import Prelude
 
 import qualified Data.Map as M 
 
-import Debug.Trace 
+-- import Debug.Trace 
 
-import Data.List (nub, intersect, sortBy, (\\)) 
+import Data.List (nub, intersect, sortBy) 
 import Data.Function 
+import Data.Monoid ((<>))
 
 import Text.WadlerPpr 
 
@@ -33,6 +34,7 @@ import Syntax
 
 import Data.Composable 
 
+desugar :: (Prog a, [(Name, [Type], Type)]) -> (Prog (IDed a), [(Name, [Type], Type)])
 desugar = inline . superCompile . first assignUnique  
     where
       first f (x,y) = (f x,y)
@@ -86,12 +88,13 @@ superCompile (prog, sign) =
                    Nothing -> error $ "The type of " ++ show f ++ " is unknown." 
 
       idOf e = idOfI (info e)
-      idOfI (Just (i,_)) = i 
+      idOfI (Just (i,_)) = i
+      idOfI _            = error "IdOfI: Nothing"
 
       encodeEnv :: Env (IDed a) -> EncodedEnv 
       encodeEnv env = [ (x,conv y) | (x,y) <- shallowSort env ] 
           where
-            conv (Thunk ex bv env) = EncThunk (idOf ex) (encodeEnv env)
+            conv (Thunk ex _ env) = EncThunk (idOf ex) (encodeEnv env)
             conv (Value v)         = EncValue (fmap (\_ -> ()) v) 
             shallowSort xs = sortBy (compare `on` fst) xs 
       
@@ -102,14 +105,14 @@ superCompile (prog, sign) =
       -- encodeIDEnv id env = (idOfI id, encodeEnv env) 
 
       encodeFSargs f sargs = 
-          (f, encodeEnv $ zip [ Name $ "_" ++ show i | i <- [1..] ] sargs )
+          (f, encodeEnv $ zip [ Name $ "_" ++ show i | i <- [(1::Int)..] ] sargs )
 
       registerFunc f sargs g = 
           do { (i,m,r) <- get; put (i,M.insert (encodeFSargs f sargs) g m,r) }
 
       checkRegistered f [] | f == mainFunc = return $ Just f
       checkRegistered f sargs =
-          do { (i,m,r) <- get; return $ M.lookup (encodeFSargs f sargs) m }
+          do { (_,m,_) <- get; return $ M.lookup (encodeFSargs f sargs) m }
 
       addRule :: c -> State (a,b,[c]) ()
       addRule r = do {(i,p,rs) <- get; put (i,p,r:rs) }
@@ -120,9 +123,9 @@ superCompile (prog, sign) =
 
       eraseID = fmap (\_ -> ()) 
 
-      showSArgs sargs = pretty 80 $ brackets $ foldDoc (\x y -> x <> text "," <> y) $ map pprTV sargs
+      -- showSArgs sargs = pretty $ brackets $ foldDoc (\x y -> x <> text "," <> y) $ map pprTV sargs
 
-      showEnv env = pretty 80 $ pprEnv env 
+      showEnv env = pretty $ pprEnv env 
 
       pprEnv env = 
                 brackets $
@@ -131,14 +134,14 @@ superCompile (prog, sign) =
 
       pprTV (Thunk e bv env) =  text "<" <> pprExp 0 e <> text "," <+> text (show bv) <> text "," <+> pprEnv env <> text ">"
       pprTV (Value e)        = pprExp 0 e 
-      showExp e   = pretty 80 $ pprExp 0 e 
+      showExp e   = pretty $ pprExp 0 e 
 
       unName (Name n) = n 
 
-      newName f id sargs =
+      newName f _ sargs =
           case signOf f of 
-            (ts,t) | all (\x -> x == TyInput)   ts -> return f -- no room to specialize 
-            (ts,t) | null [ 0 | Thunk _ _ _ <- sargs ] 
+            (ts,_) | all (\x -> x == TyInput) ts -> return f -- no room to specialize 
+            (_ ,_) | null [ True | Thunk _ _ _ <- sargs ] 
                  && and [ isSimple v | Value v <- sargs ]  -> 
                      do n <- mapM conv [ v | Value v <- sargs ]
                         return $ Name $ "_" ++ (unName f) ++ "_" ++ concat n
@@ -146,13 +149,14 @@ superCompile (prog, sign) =
                                isSimple (EInt _ _)    = True 
                                isSimple _             = False 
                                conv (ECon _ c []) = return $ "_C" ++ show c 
-                               conv (EInt _ i)    = return $ "_C" ++ show i 
-            (ts,t) -> do {i <- uniqueInt; return $ Name $ "_" ++ (unName f) ++ "__" ++ show i}
+                               conv (EInt _ i)    = return $ "_C" ++ show i
+                               conv _             = undefined 
+            (_,_) -> do {i <- uniqueInt; return $ Name $ "_" ++ (unName f) ++ "__" ++ show i}
 
       newVarName = do { i <- uniqueInt; return $ Name ("_x" ++ show i) }
 
       alphaRenameI (Decl id f ps e) =
-          do { let (ts,t) = signOf f 
+          do { let (ts,_) = signOf f 
              ; (ps',envs) <- fmap unzip $ mapM g $ zip ps ts 
              ; return $ Decl id f ps' (replaceE (concat envs) e) }
           where 
@@ -207,16 +211,16 @@ superCompile (prog, sign) =
                      ; b2 <- go p2 (EString undefined cs)
                      ; return $ b1 ++ b2 }
             go _ _ = fail "^_^;"
-
-
+      patternMatch _ _ = error "patternMatch: Pattern-match failure"
+  
 
       restrictBv  e bv   = bv `intersect` freeVars e
       restrictEnv e env  = [ (x,v) | (x,v) <- env, x `elem` freeVars e ]
 
       deepFV e env = let v = freeVars e 
                      in v ++ concat [ freeVarsT e' | x <- v, Just e' <- [lookup x env] ]
-          where freeVarsT (Thunk e bv env) = deepFV e env 
-                freeVarsT (Value e)        = [] 
+          where freeVarsT (Thunk e _ env) = deepFV e env 
+                freeVarsT (Value _)       = [] 
 
       driveE bv env (EVar id f es) 
           | Just v <- lookup f env -- f is a variable for document or context 
@@ -254,7 +258,7 @@ superCompile (prog, sign) =
                          ; return $ conv (eraseID e == eraseID (conv False)) }
                   _ ->  liftM  (EVar id f) $ mapM (driveE bv env) es 
           | otherwise  -- f is a function call 
-              = do { let (ts,t) = signOf f 
+              = do { let (ts,_) = signOf f 
                    ; let resolveD (EVar _ y []) =
                              return $ fromJust $ lookup y env 
                          resolveD e =
@@ -266,9 +270,9 @@ superCompile (prog, sign) =
                          --     fromJust $ lookup y env 
                          -- resolveC e = 
                          --     Value e                              
-                         freeVarsT (Thunk e bv env) = deepFV e env 
-                         freeVarsT (Value e)        = [] 
-                   ; sargs <- sequence [ case t of { TyDocument -> resolveD e; TyContext -> resolveC e }
+                         freeVarsT (Thunk e _ env) = deepFV e env 
+                         freeVarsT (Value _)        = [] 
+                   ; sargs <- sequence [ case t of { TyDocument -> resolveD e; TyContext -> resolveC e; _ -> error "Cannot happen" }
                                                       | (e,t) <- zip es ts, t /= TyInput ]
                    ; let dargs = [ e | (e,t) <- zip es ts, t == TyInput ]
                    ; let freeInputVars = bv `intersect` (nub $ concatMap freeVarsT sargs) -- nub is not necessary because of linearity 
@@ -314,7 +318,7 @@ superCompile (prog, sign) =
       --       conv True  = ECon Nothing (Name "True") []
       --       conv False = ECon Nothing (Name "False") []
 
-      driveE bv env (EIf a e1 e2 e3) = 
+      driveE bv env (EIf _ e1 e2 e3) = 
           do { e1' <- driveE bv env e1 
              ; case e1' of 
                  ECon _ (Name "True") [] -> 
@@ -366,7 +370,7 @@ inline (prog, sign) = ( inlinedProg++unprocedProg, sign )
 
       sccCallGraph =
           stronglyConnComp $
-            [ (f,f,freeVarsRHS d) | d@(Decl _ f ps e) <- prog ]
+            [ (f,f,freeVarsRHS d) | d@(Decl _ f _ _) <- prog ]
 
       recursiveMap = concatMap f sccCallGraph 
               where
@@ -432,11 +436,11 @@ inline (prog, sign) = ( inlinedProg++unprocedProg, sign )
       -- inlineE bv env (EInt a i) = EInt a i 
       -- inlineE bv env (EString a s) = EString a s 
 
-      tMap = [ (f,(ts,t)) | (f,ts,t) <- sign ]
-      isPpr f = 
-          case lookup f tMap of
-            Just (ts,t) -> elem TyInput ts 
-            _           -> False 
+      -- tMap = [ (f,(ts,t)) | (f,ts,t) <- sign ]
+      -- isPpr f = 
+      --     case lookup f tMap of
+      --       Just (ts,_) -> elem TyInput ts 
+      --       _           -> False 
 
 
 

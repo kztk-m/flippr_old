@@ -18,5 +18,5 @@ ppr_ i d (IfZ x y z) = parensIf (d == L) $ group $
 
 manyParens d = d <+ parens (manyParens d);
 parens d = text "(" <> nest 1 (nil <> d <> nil) <> text ")";
-nil = text "" <+ (charOf isSpace <> nil);
+nil = text "" <+ (charOf spaceChars <> nil);
 line' = line <+ text "" ; 

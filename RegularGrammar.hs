@@ -18,15 +18,12 @@ import qualified Data.Set as S
 import Control.Monad.State
 import Data.Maybe 
 
-import Debug.Trace
 import Data.Typeable 
-import Control.Applicative hiding (many, empty)
 
 import Data.CharSet (CharSet) 
 import qualified Data.CharSet as CS
 import qualified ParserSyntax as PS
 
-import Text.TDParser
 import Name 
 
 -- | Datatype for regular expressions. 
@@ -132,7 +129,8 @@ instance Functor Trans where
     fmap f (Eps a)   = Eps (f a)
     fmap f (Lab c a) = Lab c (f a)
 
--- destination 
+-- destination
+dst :: Trans t -> t 
 dst (Eps a)   = a 
 dst (Lab _ a) = a 
 
@@ -212,8 +210,8 @@ compile x =
           case (opt x, opt y) of
             (ReEps, y') -> y'
             (x', ReEps) -> x'
-            (ReNull,y') -> ReNull
-            (x',ReNull) -> ReNull 
+            (ReNull, _) -> ReNull
+            (_ ,ReNull) -> ReNull 
             (x',    y') -> ReThen x' y'
 
       opt (ReRep x) = 
@@ -288,6 +286,7 @@ renumber (A i f t) =
     where
       sts = snub $ i:f++states t 
 
+eliminateUnreachable :: Ord a => Automaton a -> Automaton a 
 eliminateUnreachable (A init finals transes) = 
     A init (filter isReachable finals) (filter isReachableBoth transes)
     where
@@ -310,11 +309,11 @@ eliminateUnreachable (A init finals transes) =
           
 
 
--- eliminateEps :: Ord a => Automaton a -> Automaton a 
+eliminateEps :: Ord a => Automaton a -> Automaton a 
 eliminateEps (A i f t) = eliminateUnreachable $
     A i (concatMap closureOf f) (concatMap c nonEps)
     where
-      c (i,Lab c j) = [ (i',Lab c j) | i' <- closureOf i ]
+      c ~(i,Lab c j) = [ (i',Lab c j) | i' <- closureOf i ]      
       eps = concat [ [(j,[j,i]), (i,[i])]  | (i,Eps j) <- t ]
       (epsGraph, dec, enc) = 
           graphFromEdges $ map (\(i,is) -> (i,i,is)) 
@@ -330,15 +329,16 @@ eliminateEps (A i f t) = eliminateUnreachable $
       nonEps = [ s | s@(_,Lab _ _) <- t ]
           
                
--- TODO: Efficient implementation 
-productConstruction (i,j) (tr1,tr2) = 
+-- TODO: Efficient implementation
+productConstruction :: (a,b) -> ([(a,Trans s)], [(b, Trans t)]) -> [((a,b), Trans (s,t))]
+productConstruction (_i,_j) (tr1,tr2) = 
     [ ((j1,j2), Lab common (j1',j2'))
           | (j1,Lab c1 j1') <- tr1
           , (j2,Lab c2 j2') <- tr2
           , common <- [CS.intersect c1 c2]
           , not (CS.isEmpty common) ] 
 
--- determinize :: Ord a => Automaton a -> Automaton (S.Set a)
+determinize :: Ord a => Automaton a -> Automaton (S.Set a)
 determinize (A init finals trans) = -- (\s -> trace (show (A init finals trans) ++ show s) s)$
     let (sts, trs) = go (S.singleton init) [] [] 
         finalsS    = S.fromList finals 
@@ -401,7 +401,7 @@ determinize (A init finals trans) = -- (\s -> trace (show (A init finals trans) 
                  (rest,S.empty):cjs 
 
             
-
+complement :: Ord a => Automaton a -> Automaton a 
 complement (A init finals transes) = 
     -- Assumes that the input automaton is complete
     A init (sts L.\\ finals) transes

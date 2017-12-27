@@ -11,10 +11,8 @@ This is a minimal implementation for our system.
 
 module Data.Composable where 
 
-import Control.Monad
-import Control.Monad.Identity 
+import Data.Functor.Identity
 import Control.Applicative
-import Data.Monoid 
 
 class Composable a where 
     compos :: Applicative f =>

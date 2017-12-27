@@ -17,9 +17,10 @@ import ParserSyntax
 import qualified Data.CharSet as CS
 
 import Data.Composable 
-import Debug.Trace 
+-- import Debug.Trace 
 
 import Inverter
+import Data.Monoid ((<>))
 
 codeGen :: [String] -> Prog a -> (Name,ParseProg) -> String 
 codeGen imps ppr parser = 
@@ -41,7 +42,8 @@ codeGen imps ppr parser =
     --                "import Util (charOf, (@@), (<+), bij, andalso, orelse, butnot, is, anyChar, none)",
     --                "import qualified Util as U"]
 
-    
+
+pprStub :: String    
 pprStub = unlines      
       [ "import Data.Char",
         "",
@@ -49,7 +51,8 @@ pprStub = unlines
         "import qualified WadlerPpr as W",
         "import Util (charOf, (@@), (<+), bij, andalso, orelse, butnot, is, anyChar, none)",
         "import qualified Util as U"]
-      
+
+parseStub :: String       
 parseStub = pprStub ++ unlines     
       [ "import Control.Applicative",
         "import Data.Dynamic",
@@ -72,7 +75,7 @@ codeGenParse imps parser =
 
 codeGenPprBase :: Prog a -> String 
 codeGenPprBase prog_ = 
-    pretty 80 $ pprProg (filter isReachableD prog)
+    pretty $ ppr (filter isReachableD prog)
     where
       prog = conv prog_
       
@@ -90,7 +93,7 @@ codeGenPprBase prog_ =
       
       main = head $ [ f | Decl _ f _ _ <- prog ]
       
-      (callGraph, v2n, k2v) =
+      (callGraph, _v2n, k2v) =
         graphFromEdges $ 
           [ (f, f, S.toList $ S.fromList $ concat [ freeVarsRHS d | d@(Decl _ g _ _) <- prog, g == f ])
             | f <- functions ]
@@ -171,7 +174,7 @@ codeGenPprBase prog_ =
 -- More "sophisticated approach"
 codeGenParseBase :: (Name,ParseProg) -> String
 codeGenParseBase (mainFunc, prog) =
-    pretty 80 mainCode ++ "\n\n"++ (pretty 80 $ ppr prog)
+    pretty mainCode ++ "\n\n"++ (pretty $ ppr prog)
     where
       functions = [ f | ParseDecl f _ <- prog ]
       n2i f = fromJust $ elemIndex f functions 
@@ -182,15 +185,17 @@ codeGenParseBase (mainFunc, prog) =
       doesContainPH (PPVar _)       = False
       doesContainPH (PPCon _ ps)    = any doesContainPH ps
 
-      mainCode = 
+      mainCode :: Doc 
+      mainCode = group $ 
           text ("parse_" ++ show mainFunc) <+> text "str" <+> text "=" 
-               <> nest 4 (line <> text "runParser " <> encName mainFunc <> text " str")
+               <+> align (text "runParser" <+> encName mainFunc <+> text "str")
 
+      ppr :: ParseProg -> Doc 
       ppr ds = foldDoc (\x y -> x <> text "\n\n" <> y) (map pprD ds)
 
       pprD (ParseDecl f p) = 
-          encName f <> nest 2 (line <> text "=" <+> text "memoize" <+> text (show $ n2i f) <+> text "$") <>
-              nest 4 (line <> pprP p)
+          encName f <+> text "=" <+> text "memoize" <+> text (show $ n2i f) <+> text "$" <>
+             nest 2 (line <> pprP p)
           
       freeVars = S.toList . S.fromList . go 
           where
@@ -200,7 +205,7 @@ codeGenParseBase (mainFunc, prog) =
             go _                = []
             goF (FAssignS n)  = [n]
             goF (FAssignF ns) = ns
-            goF (FReconst ps) = []  -- this code is not reachable 
+            goF (FReconst _)  = []  -- this code is not reachable 
             goF _             = []
             
             
@@ -221,8 +226,8 @@ codeGenParseBase (mainFunc, prog) =
       pprP (ParseAlt p1 p2) = group (pprP p1 </> text "<|>" </> pprP p2)
       pprP (ParseFmap f ps) = pprF f ps 
 
-      pprP1 p@(ParseAlt p1 p2) = parens $ pprP p 
-      pprP1 p                  = pprP p 
+      pprP1 p@(ParseAlt _ _) = parens $ pprP p 
+      pprP1 p                = pprP p 
 
       tuple [p] = p 
       tuple ps  = parens $ foldDoc com ps 
@@ -238,55 +243,60 @@ codeGenParseBase (mainFunc, prog) =
       pprF FAppend [p1,p2] = group $ 
           parens $ parens (text "\\" <> tupleName (freeVars p1)
                               <+> tupleName (freeVars p2) <+> text "->" 
-                            <> tupleName (snub $ freeVars p1 ++ freeVars p2)) <+> text "<$>"
-                   <> nest 4 (line <> pprP1 p1 <+> text "<*>" <+> pprP1 p2)
+                            <+> tupleName (snub $ freeVars p1 ++ freeVars p2)) <+> text "<$>"
+                   <> nest 2 (line <> pprP1 p1 <+> text "<*>" <+> pprP1 p2)
 
       pprF FIgnore [p] = 
           group $ parens $ 
-                text "U.ignoreU" <+> text "<$>" <> nest 4 (line <> pprP1 p)
+                text "U.ignoreU" <+> text "<$>" <> nest 2 (line <> pprP1 p)
 
       pprF SEmpty  [p] = 
           group $ parens $
-                text "(\\_ -> [])" <+> text "<$>" <> nest 4 (line <> pprP1 p)
+                text "(\\_ -> [])" <+> text "<$>" <> nest 2 (line <> pprP1 p)
 
       pprF SAppend [p1,p2] = 
           group $ parens $ 
-                text "(++)" <+> text "<$>" <> nest 4 (line <> pprP1 p1 <+> text "<*>" <+> pprP1 p2)
+                text "(++)" <+> text "<$>" <> nest 2 (line <> pprP1 p1 <+> text "<*>" <+> pprP1 p2)
 
       pprF SSingle [p] = 
           group $ parens $
-                text "(:[])" <+> text "<$>" <> nest 4 (line <> pprP1 p)           
+                text "(:[])" <+> text "<$>" <> nest 2 (line <> pprP1 p)           
 
-      pprF (FAssignS n)  [p] = parens $ pprP p 
+      pprF (FAssignS _) [ParseNTerm f] = encName f 
+      pprF (FAssignS _) [p] = parens $ pprP p 
 
-      pprF (FAssignF ns) [p] = parens $ pprP p 
+      pprF (FAssignF _) [ParseNTerm f] = encName f 
+      pprF (FAssignF _) [p] = parens $ pprP p 
 
       pprF (FBij f) [p] = group $ parens $ 
           let fvs = freeVars p 
           in case fvs of 
-               [v] -> 
-                   text "U.inv" <+> pprName f <+> text "<$>" <> nest 4 (line <> pprP1 p)
+               [_] -> 
+                   text "U.inv" <+> pprName f <+> text "<$>" <> nest 2 (line <> pprP1 p)
                _ -> 
-                   parens (text "\\" <> tupleName fvs <+> text "->" <>
-                          tuple (map (\x -> text "U.inv" <+> pprName f <+> pprName x) fvs)) <+> text "<$>" 
-                   <> nest 4 (line <> pprP1 p)
+                   group (parens (text "\\" <> tupleName fvs <+> text "->" <+>
+                          tuple (map (\x -> text "U.inv" <+> pprName f <+> pprName x) fvs)) <+> text "<$>")
+                   <> nest 2 (line <> pprP1 p)
       pprF (FReconst ps) [p]
           | any doesContainPH ps =
               parens (text "\\" <> sp <+> tupleName (freeVars p) <+> ep <+> text "->"
                      <> nest 4 (line <> tuple (map pprReconst ps))) <+> text "<$>"
-              <> nest 4 ( line <> text "currentPosition" <+> 
+              <> nest 2 ( line <> text "currentPosition" <+> 
                           line <> text "<*>" <+> pprP1 p <+>
                           line <> text "<*> currentPosition")
           | otherwise =
               parens (text "\\" <> tupleName (freeVars p) <+> text "->" 
-                      <> nest 4 (line <> tuple (map pprReconst ps))) <+> text "<$>"
-              <> nest 4 (line <> pprP1 p)
+                      <+> align (tuple (map pprReconst ps))) <+> text "<$>"
+              <> nest 2 (line <> pprP1 p)
+      pprF _ _ = undefined 
 
       sp = text "__startPos"
       ep = text "__endPos" 
 
+      pprReconst :: PPat -> Doc 
       pprReconst p = conv p 
           where
+            conv :: PPat -> Doc 
             conv (PPVar x) = pprName x 
             conv (PPPlaceHolder) = parens $ sp <> text "," <> ep 
             conv (PPCon (Name "Nil") []) = text "[]"

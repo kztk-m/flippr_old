@@ -14,6 +14,7 @@ newtype CharSet = CharSet { runCS :: [Char] }
     deriving (Eq,Ord,Typeable)
 
 {-# INLINE convertToSet #-}
+convertToSet :: (Char -> Bool) -> CharSet
 convertToSet f = 
     CharSet $ go [minBound :: Char .. maxBound :: Char ] False
     where
@@ -24,7 +25,8 @@ convertToSet f =
               x:go xs (f x)
           else
               go xs (f x)
-             
+              
+charSetRange :: Char -> Char -> CharSet              
 charSetRange s e =
     if e == maxBound then 
         CharSet [s]
@@ -33,7 +35,8 @@ charSetRange s e =
 
 instance Show CharSet where 
     show (CharSet b) = "["++showCharSet b++"]"
-    
+
+showCharSet :: [Char] -> String     
 showCharSet []                  = "*empty*"
 showCharSet [x] | x == minBound = "*all*"
                 | otherwise     = showC x++"-" ++ showC maxBound 
@@ -45,15 +48,16 @@ showCharSet xs = go xs Nothing
         | succ y == x = showC y++go xs Nothing 
         | otherwise   = showC y++"-"++showC (pred x) ++ go xs Nothing 
       go (x:xs) Nothing = go xs (Just x)
-      
+
+showC :: Char -> String      
 showC c | isPrint c && isAscii c = [c]
         | otherwise              = printf "\\%0d" (ord c)
       
-
+intersect :: CharSet -> CharSet -> CharSet 
 intersect (CharSet bs1) (CharSet bs2) = CharSet $ merge bs1 bs2 False False
     where
-      merge [] bs2 f1 f2 = if f1 then bs2 else []
-      merge bs1 [] f1 f2 = if f2 then bs1 else []
+      merge [] bs2 f1 _  = if f1 then bs2 else []
+      merge bs1 [] _  f2 = if f2 then bs1 else []
       merge (b1:bs1) (b2:bs2) f1 f2
           | b1 < b2 =
               if (f1 && f2) /= (not f1 && f2) then 
@@ -71,10 +75,11 @@ intersect (CharSet bs1) (CharSet bs2) = CharSet $ merge bs1 bs2 False False
               else
                   merge bs1 bs2 (not f1) (not f2)
 
+union :: CharSet -> CharSet -> CharSet
 union (CharSet bs1) (CharSet bs2) = CharSet $ merge bs1 bs2 False False
     where
-      merge [] bs2 f1 f2 = if f1 then [] else bs2 -- right?
-      merge bs1 [] f1 f2 = if f2 then [] else bs1 -- right?
+      merge [] bs2 f1 _  = if f1 then [] else bs2 -- right?
+      merge bs1 [] _  f2 = if f2 then [] else bs1 -- right?
       merge (b1:bs1) (b2:bs2) f1 f2
           | b1 < b2 =
               if (f1 || f2) /= (not f1 || f2) then 
@@ -92,35 +97,44 @@ union (CharSet bs1) (CharSet bs2) = CharSet $ merge bs1 bs2 False False
               else
                   merge bs1 bs2 (not f1) (not f2)
 
+neg :: CharSet -> CharSet 
 neg (CharSet [])  = universal
 neg (CharSet [c]) = 
     if c == minBound then 
         CharSet []
     else 
         CharSet [minBound,c]
-neg (CharSet (s@(c:cs))) =
+neg (CharSet (c:cs)) =
   let start = if c == minBound then 
                 []
               else
                 [minBound, c]
   in CharSet $ start ++ cs
 
+isEmpty :: CharSet -> Bool 
 isEmpty (CharSet []) = True
 isEmpty _  = False
-    
+
+singleton :: Char -> CharSet              
 singleton s = CharSet [s,succ s]
+
+empty :: CharSet 
 empty       = CharSet []
+
+universal :: CharSet
 universal   = CharSet [ minBound :: Char ]
 
+fromList :: [Char] -> CharSet 
 fromList = foldr union empty . map singleton 
 
+member :: Char -> CharSet -> Bool 
 member c (CharSet xs) =
     go xs 
     where
       go []  = False
       go [x] = c >= x
       go (s:e:xs) 
-          | c < s           = False 
-          | c >= s && c < e = True 
-          | c >= e          = go xs
+          | c < s     = False 
+          | c < e     = True 
+          | otherwise = go xs
 

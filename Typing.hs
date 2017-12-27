@@ -32,7 +32,7 @@ import Control.Monad.State
 import Data.List (groupBy)
 import Data.Function (on)
 
-import Data.Composable 
+-- import Data.Composable 
 import Name 
 import Syntax 
 
@@ -53,6 +53,7 @@ data Ty = TyVar Int
 
 -- TODO: The current error message is too bad.
 
+primitiveMapping :: [(Name, [Ty], Ty)]
 primitiveMapping 
     = [ (Name n, [c,c], c) | n <- binOps ]
       ++ [ (Name "chars", [c],s) ]
@@ -84,13 +85,13 @@ primitiveMapping
       --            , "isNumber", "isPunctuation", "isSymbol", "isSeparator" ]
       r = Ty TyReg 
       c = Ty TyContext 
-      d = Ty TyDocument 
+--      d = Ty TyDocument 
       s = Ty TyCharSet 
 
 gatherContraint :: Prog a -> ( [(Name,[Ty],Ty)], [Constraint])
 gatherContraint prog = flip evalState 0 $
-    do { fs <- mapM assignTyVars $ map head $ groupBy ((==) `on` (\(f,ps) -> f)) 
-                                     [(f,ps) | Decl _ f ps e <- prog ]
+    do { fs <- mapM assignTyVars $ map head $ groupBy ((==) `on` fst) 
+                                     [(f,ps) | Decl _ f ps _ <- prog ]
        ; let fs' = fs ++ primitiveMapping
        ; cs <- mapM (gatherD fs') prog 
        ; mainC <- fromMain $ head [ (ts,t) | (f,ts,t) <- fs, f == mainFunc ]
@@ -121,7 +122,7 @@ gatherContraint prog = flip evalState 0 $
       gatherP (PVar _ x) = do { j <- newTyVar
                               ; return ([], [(x,j)], j) }
       gatherP (PWild _)  = return ([],[], Ty TyInput) 
-      gatherP (PCon _ x ps) = 
+      gatherP (PCon _ _ ps) = 
           do { j <- newTyVar 
              ; (cs,envs,ts) <- fmap unzip3 $ mapM gatherP ps 
              ; let cont = zipWith CEq ts (cycle [j]) ++ concat cs 
@@ -141,7 +142,8 @@ gatherContraint prog = flip evalState 0 $
 
       gatherE fs env (EVar _ f es) =
           case lookup f env of 
-            Just t | null es -> return ([],t) 
+            Just t | null es -> return ([],t)
+                   | otherwise -> error $ show f ++ " is a variable but used as a function."
             Nothing ->
                 case lookup f [ (f,(is,i)) | (f,is,i) <- fs ] of 
                   Just (is,i) | length is == length es -> 
@@ -159,12 +161,19 @@ gatherContraint prog = flip evalState 0 $
              ; (c2,t2) <- gatherE fs env e2 
              ; return ( CEq t1 (Ty TyDocument): CEq t2 (Ty TyDocument) : c1 ++ c2, 
                         Ty TyDocument ) }
-      gatherE fs env (ELine _) =
+      gatherE _ _ (ELine _) =
+          do { return ( [], Ty TyDocument ) }
+      gatherE _ _ (ELineBreak _) = 
           do { return ( [], Ty TyDocument ) }
       gatherE fs env (EGroup _ e) = 
           do { (c,t) <- gatherE fs env e 
              ; return ( CEq t (Ty TyDocument):c, 
                         Ty TyDocument ) }
+      gatherE fs env (EAlign _ e) = 
+          do { (c,t) <- gatherE fs env e 
+             ; return ( CEq t (Ty TyDocument):c, 
+                        Ty TyDocument ) }
+
       gatherE fs env (ENest _ _ e) =
           do { (c,t) <- gatherE fs env e 
              ; return ( CEq t (Ty TyDocument):c,
@@ -191,13 +200,13 @@ gatherContraint prog = flip evalState 0 $
           do { (c,t) <- gatherE fs env e -- variables occurring in e must be of TyContext 
              ; return (CEq t (Ty TyCharSet):c, Ty TyDocument)}
       
-      gatherE fs env (EBij _ n e) = 
+      gatherE fs env (EBij _ _ e) = 
           do { (c,t) <- gatherE fs env e 
              ; return ( CEq t (Ty TyInput): c, Ty TyInput) }
 
-      gatherE fs env (EInt _ i) =
+      gatherE _ _ (EInt _ _) =
           return ( [], Ty TyConstant ) 
-      gatherE fs env (EString _ str) =
+      gatherE _ _ (EString _ _) =
           return ( [], Ty TyConstant ) 
                            
       gatherE fs env (ECon _ _ es) =
@@ -213,7 +222,7 @@ gatherContraint prog = flip evalState 0 $
                           t2 ) }
 
 
-      gatherE fs env (EChar _ c) = return ([],Ty TyConstant)
+      gatherE _ _ (EChar _ _) = return ([],Ty TyConstant)
       -- gatherE fs env (EPrim _ (Name n) es) =
       --     do { (cs,ts) <- fmap unzip $ mapM (gatherE fs env) es 
       --        ; let ty_u  = ([Ty TyContext],Ty TyContext) 
@@ -260,6 +269,7 @@ gatherContraint prog = flip evalState 0 $
 
 type Substitution = [(Int, Ty)]
 
+(>>>>) :: [(Int,Ty)] -> [(Int,Ty)] -> [(Int,Ty)]
 (>>>>) s1 s2 =
     map (\(i,d) -> 
              case d of 
@@ -285,9 +295,10 @@ solveConstraint constraints =
            applyCs subst [ Cp t | Cp   t <- constraints ])
       
       checkCp [] = True
-      checkCp (Cp (Ty TyConstant):cs) = error "Constants cannot be pattern matched"
-      checkCp (Cp (Ty TyDocument):cs) = error "Doc cannot be pattern matched"
-      checkCp (Cp _:cs)               = checkCp cs 
+      checkCp (Cp (Ty TyConstant):_) = error "Constants cannot be pattern matched"
+      checkCp (Cp (Ty TyDocument):_) = error "Doc cannot be pattern matched"
+      checkCp (Cp _:cs)              = checkCp cs 
+      checkCp _ = error "Cannot happen"
 
       unify [] = []
       unify (CEq (TyVar i) t2:cs) = 
@@ -295,14 +306,16 @@ solveConstraint constraints =
       unify (CEq (Ty d) (Ty d'):cs) | d == d' = unify cs 
                                    | d /= d' = error $ "Type Error: " ++ show d ++ "/=" ++ show d'
       unify (CEq t1 t2:cs) = unify (CEq t2 t1:cs)
+      unify _ = error "Cannot happen"
 
-      applyCs sub [] = []
+      applyCs _   [] = []
       applyCs sub (CEq t1 t2:cs) =
           CEq (applyTy sub t1) (applyTy sub t2):applyCs sub cs 
       applyCs sub (Cp t:cs) =
           Cp (applyTy sub t):applyCs sub cs 
 
-applyTy sub (Ty d) = Ty d 
+applyTy :: [(Int, Ty)] -> Ty -> Ty 
+applyTy _   (Ty d) = Ty d 
 applyTy sub (TyVar i) =
     case lookup i sub of 
       Just d  -> d 
@@ -316,5 +329,5 @@ typing prog =
     where
       applyTmpl subst tmpl = map f tmpl
           where f (n,is,i) = (n, map (unTy . applyTy subst) is, unTy $ applyTy subst i )
-                unTy (TyVar i) = TyInput 
+                unTy (TyVar _) = TyInput 
                 unTy (Ty d)    = d 

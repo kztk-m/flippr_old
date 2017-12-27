@@ -1,6 +1,9 @@
 module Main where 
 
-import Syntax 
+import Syntax
+import Name 
+
+import ParserSyntax 
 import Text.WadlerPpr 
 
 import System.Environment 
@@ -9,25 +12,25 @@ import System.IO
 
 import Control.Monad 
 
-import Debug.Trace 
-
 import Parser
 import qualified CodeGen.Haskell as Hs
 import Inverter
 import Typing 
 import Desugar 
 
-import qualified Text.TDParser as P 
-
 import System.Console.GetOpt 
 
-  
-version = "0.1.1"
 
-predefinedFunctions = 
-    "__line__ = charOf spaceChars <> (text \"\" <+ __line__); "
+version :: String 
+version = "0.1.2"
 
+predefinedFunctions :: String 
+predefinedFunctions = unlines [
+  "__line__ = charOf spaceChars <> __linebreak__; ",
+  "__linebreak__ = text \"\" <+ __line__; "
+  ]
 
+showType :: Show a => (a, [Type], Type) -> String 
 showType (n,ts,t) =
     show n ++ " :: " ++ foldr (\x y -> showT x ++ " -> " ++ y) (showT t) ts 
         where
@@ -36,6 +39,7 @@ showType (n,ts,t) =
           showT (TyContext)  = "Cond"
           showT (TyCharSet)  = "CharSet" 
           showT (TyReg)      = "StringSet"
+          showT TyConstant   = "Static" -- cannot happen 
 
 -- Supported output
 data Lang = LangHaskell 
@@ -84,8 +88,8 @@ options =
            (ReqArg (\f opts -> opts { optOutputParse = path f}) "FILE")
            "output parser FILE"
   , Option ['l'] ["lang"]
-           (ReqArg (\f opts -> opts) "LANG")
-           "output LANG. Currently, only \"haskell\" is supported." 
+           (ReqArg (\_ opts -> opts) "LANG")
+           "output LANG. Currently, only \"Haskell\" is supported." 
   , Option ['m'] ["import"]
            (ReqArg (\f opts -> opts { optImport = f : optImport opts }) "Module")
            "importing Module(s) (usually a module defines AST) in parser/pretty-printers."
@@ -101,12 +105,13 @@ usageString =
      return $ usageInfo (header progName) options 
    where
      header p = "Usage: " ++ p ++ " [OPTIONS...] FILENAME"
-       
+
+parseArgs :: [String] -> IO Options        
 parseArgs args =
   case getOpt Permute options args of
     (o,[], []) -> return $ procOpts o 
     (o,n:_,[]) -> return $ (procOpts o) { optInput = Just n }
-    (o,_,errs) -> do { s <- usageString
+    (_,_,errs) -> do { s <- usageString
                      ; ioError $ userError $ concat errs ++ "\n" ++ s }
   where
     procOpts o = foldl (flip ($)) defaultOptions o
@@ -117,9 +122,15 @@ parseArgs args =
 --        putStrLn $ "    " ++ progName ++ "[OPTIONS] FILENAME" 
 
 readInput :: Maybe FilePath -> IO String
-readInput Nothing  = getContents
+readInput Nothing  = do 
+  hPutStrLn stderr "Please specify an input file."
+  usageString >>= hPutStrLn stderr
+  exitFailure 
+
+  -- getContents
 readInput (Just f) = readFile f 
 
+main :: IO () 
 main = do { args <- getArgs
           ; opts <- parseArgs args 
           -- show the version number and exit
@@ -143,7 +154,7 @@ main = do { args <- getArgs
               do { let isOriginal (f,_,_) 
                          = f `elem` [ f | Decl _ f _ _ <- origProgram ]
                  ; hPutStr stderr 
-                     (pretty 80 $ 
+                     ((pretty :: Doc -> String) $ 
                         foldDoc (</>) $ map (text . showType) $ 
                           filter isOriginal tys)
                  }
@@ -151,7 +162,8 @@ main = do { args <- getArgs
           ; case (optLanguage opts) of 
                 LangHaskell -> 
                   genHaskell opts origProgram parseProgram }
-       
+
+genHaskell :: Options -> Prog i -> (Name, ParseProg) -> IO () 
 genHaskell opts pretty parser =
   case (optOutputPpr opts, optOutputParse opts) of 
     (Just x, Just y) -> 
