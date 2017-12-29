@@ -5,9 +5,9 @@ What is it?
 -----------
 
 When we implement a programming language, we usually have to write
- parser and a pretty-printer. However, manually writing both programs
- is not only tedious but also error-prone; it may happen that a
- pretty-printed result is not correctly parsed.
+parser and a pretty-printer. However, manually writing both programs
+is not only tedious but also error-prone; it may happen that a
+pretty-printed result is not correctly parsed.
 
 FliPpr, which is a program transformation system that uses program
 inversion to produce a CFG parser from a pretty-printer, will solve
@@ -30,16 +30,17 @@ How to Install?
 ### Requirements
 
 FliPpr requires GHC, alex and happy. These programs will be installed if
-you install [Haskell Platform](http://www.haskell.org/platform/).
+you install [Haskell Platform](http://www.haskell.org/platform/). Or you can install them via [stack](https://docs.haskellstack.org/en/stable/README/).
 
-We have tested GHC 7.4.1, alex 3.0.1, and happy 1.18.9. 
+We have tested GHC 8.0.2 (with libraries in stack lts-9.10), alex 3.2.1, and happy 1.19.5.
 
-### Install
+### Installation 
 
-  1. Download the tarball of [FliPpr](http://www-kb.is.s.u-tokyo.ac.jp/~kztk/FliPpr/FliPpr-0.0.1.tar.gz).
-  2. Expand the downloaded tarball.
-  3. Move to the generated directory.
-  4. Type `make`
+  1. `git clone https://bitbucket.org/kztk/flippr.git flippr`. 
+  2. `cd flippr` 
+  3. `stack install`
+  
+If you do not want to install FliPpr, then type `stack build` instead and run FliPpr via `stack exec`.
 
 How to Use?
 ------------
@@ -91,10 +92,17 @@ Disclaimer
 The current implement is prototype. It needs much more effort to be a
 practical tool, especially, in the following points.
    
-   * Currently, it generates parsers only for Haskell.  Although it
-     has a potential power to produce parsers for other languages like
+   * Currently, it generates parsers only for Haskell. Although it has
+     a potential power to produce parsers for other languages like
      ocaml, some Haskell-specific code is hard-wired.
 
    * The source code itself is not well structured;)
 
    * There may be a lot of bugs!
+   
+   * The postprocessing of a grammar has not been implemented.
+     (This is going to be a part of the new implementation mentioned below).
+       
+
+We are planning to implement FliPpr as a type-safe DSL for Haskell, 
+and we will switch to the version in future. 
